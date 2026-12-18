@@ -53,7 +53,7 @@ bundle=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
 [[ "$bundle" == app.sub2monitor.mobile ]]
 [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist") == "$version" ]]
 [[ $(plutil -extract DTPlatformName raw -o - "$app/Info.plist") == iphonesimulator ]]
-lipo -verify_arch arm64 "$app/App"
+lipo "$app/App" -verify_arch arm64
 codesign --verify --deep "$app"
 cmp dist/app.js "$app/public/app.js"
 xcrun simctl bootstatus "$sim" -b
