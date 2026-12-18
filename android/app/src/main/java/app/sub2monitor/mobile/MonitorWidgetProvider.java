@@ -17,8 +17,9 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Foreground snapshot only. No background polling or account data. */
+/** Renders in-process snapshots only. No polling or account data in the provider. */
 public class MonitorWidgetProvider extends AppWidgetProvider {
+    static final String REFRESH = "app.sub2monitor.mobile.WIDGET_REFRESH";
     private static final String NEXT = "app.sub2monitor.mobile.WIDGET_NEXT_CODES";
     private static final int[] CELLS = {R.id.error_cell_0, R.id.error_cell_1,
             R.id.error_cell_2, R.id.error_cell_3};
@@ -198,6 +199,10 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         PendingIntent launch = PendingIntent.getActivity(context, 112,
                 open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         view.setOnClickPendingIntent(R.id.widget_root, launch);
+        Intent refresh = new Intent(context, MainActivity.class).setAction(REFRESH)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        view.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getActivity(context, 113,
+                refresh, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Intent edit = new Intent(context, WidgetConfigureActivity.class)
                 .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
@@ -218,6 +223,10 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         String cost = money(context, s, WidgetConfigureActivity.hidden(context, id));
         boolean summary = list && !wide && (large || !cost.isEmpty() || height >= 128);
 
+        boolean logo = width >= 260;
+        show(view, R.id.widget_logo, logo);
+        view.setViewPadding(R.id.widget_title, logo ? Math.round(5 * context.getResources()
+                .getDisplayMetrics().density) : 0, 0, 0, 0);
         view.setTextViewText(R.id.widget_title, all ? context.getString(R.string.widget_title)
                 : site == null ? context.getString(R.string.widget_pending) : site.name);
         show(view, R.id.widget_body, s != null);
@@ -233,10 +242,10 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         show(view, R.id.widget_codes, codes);
         view.removeAllViews(R.id.widget_rows);
         if (s != null) {
-            String time = new SimpleDateFormat(width >= 300 ? "HH:mm:ss" : "HH:mm",
+            String time = new SimpleDateFormat("HH:mm:ss",
                     Locale.US).format(new Date(s.at));
             String stamp = context.getString(R.string.widget_stamp, time);
-            view.setTextViewText(R.id.widget_time, stamp);
+            view.setTextViewText(R.id.widget_time, width >= 300 ? stamp : time);
             view.setTextViewText(R.id.widget_small_time, stamp);
             view.setTextViewText(R.id.widget_online, context.getString(R.string.widget_ratio, s.online, s.total));
             view.setTextColor(R.id.widget_online, context.getColor(

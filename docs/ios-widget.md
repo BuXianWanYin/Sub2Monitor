@@ -1,6 +1,13 @@
-# iPhone / iPad 主屏幕小组件
+# iPhone / iPad 主屏幕小组件与实时活动
 
-主程序支持 iOS / iPadOS 15 及以上；用 WidgetKit、App Intents 编辑的小组件需要 **17 及以上**。15、16 上只运行主程序。小组件显示上次前台监控结果，不会在后台独立登录或轮询站点。
+主程序支持 iOS / iPadOS 15 及以上；本项目的小组件和实时活动共用同一个扩展，需要 **17 及以上**。15、16 上只运行主程序。两种视图都显示主程序的最近采样，不独立登录或轮询站点。
+
+## 刷新和实时活动
+
+1. 在主程序中退出演示，登录并启用站点。进入 **设置 → 桌面小组件与实时活动**，点「立即刷新」。已在更新的站点不会重复发起同一轮请求。
+2. 小号小组件轻点整张卡片，其他尺寸轻点「刷新」或卡片。实时活动可轻点锁屏卡片或灵动岛。系统会打开主程序，必要时先解锁，再用原有站点配置采样。即使主程序未运行或卡片仍显示「待同步」，也能从卡片进入；未登录时请先登录。该操作不会自动开启实时活动。
+3. 在同一设置页点「开启实时活动」，并允许系统显示。锁屏显示全站在线数、并发、可用数和趋势；支持灵动岛的 iPhone 另有紧凑和展开视图。**锁屏可能被他人看到**，活动里不含站名、地址、消费、Token 用量或凭据。要移除活动，点「结束实时活动」。系统关闭权限、用户移除或超时后，程序不会自行重启活动。
+4. 采样为空时活动显示「待同步」，超过 3 分钟时按系统的过期标志隐藏读数。主程序挂起后不会持续联网；本版本只使用本地 ActivityKit，不申请推送令牌或后台常驻。根据 [Apple 的实时活动说明](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities)，单次活动通常最多运行 8 小时，结束后系统可能再保留锁屏卡片最多 4 小时。实际展示位置、时长和更新时机由系统决定。
 
 ## 添加和编辑
 
@@ -13,7 +20,11 @@
 
 ## 签名与安装
 
-CI 导出的 **unsigned.ipa 不含真机签名**。即使包内存在 `Payload/App.app/PlugIns/MonitorWidget.appex`，也不代表设备上可用。**Sideloadly 免费重签可能移除扩展或 App Groups 权限**，导致主程序能启动但组件不出现在列表中，或出现后一直待同步。缺少扩展、共享组不可用或系统版本过低时，主程序保留正常的监控功能；不会把凭据复制到其他位置。
+CI 导出的 **unsigned.ipa 不含真机签名**。包内存在 `Payload/App.app/PlugIns/MonitorWidget.appex` 只说明打包时包含扩展。
+
+- **免费 Apple 账户 / Personal Team**：可以先用 Xcode 在自己的设备开发测试。[Apple iOS 能力表](https://developer.apple.com/help/account/reference/supported-capabilities-ios/) 在免费的 Apple Developer 列中列有 App Groups 和 Data Protection；以 Xcode 为两个 target 实际生成的描述文件和设备签名为准。[免费账户限制](https://developer.apple.com/support/compare-memberships/) 包括最多 10 个 App ID、3 台设备、每台最多 3 个应用，描述文件签发 7 天后到期，需重新构建安装。主程序和扩展使用不同的 App ID。免费团队不支持 TestFlight 或 App Store 分发。
+- **Sideloadly**：[官网](https://sideloadly.io/) 说明免费账户可重签，签名有效期 7 天，也有移除扩展的选项。需要小组件时应保留 MonitorWidget；工具能安装主程序并不意味着它能为扩展签名并让两个目标保留同名 App Group。重签若更换组名而源码仍指向原组，也会失去共享能力。
+- **如何判断**：扩展被移除时，小组件和实时活动都不可用。若保留了有效扩展，但主程序或扩展缺少同一共享组，主屏卡片可能显示「共享空间不可用」或「待同步」；此时可单独尝试开启实时活动，它直接接收全站汇总，不读取共享文件。设置页仅检测扩展文件、系统开关及主程序能否取得共享容器，不能替代真机签名检查。主程序仍可正常监控。
 
 推荐在有相应能力的 Apple 开发团队下，由项目所有者在 Mac 上配置两个 target：
 
@@ -24,7 +35,7 @@ CI 导出的 **unsigned.ipa 不含真机签名**。即使包内存在 `Payload/A
 
 1. 使用 Node 24、Xcode 26。在仓库根目录运行 `npm ci`、`npm test`、`npm run sync`、`npm run check:mobile`、`npm run open:ios`，等待 Swift Package Manager 解析完毕。
 2. 在 Apple Developer 注册两个可用的显式 App ID 和同一个 App Group。扩展 ID 须以主程序 ID 加句点开头。在 Xcode「Signing & Capabilities」中为两个 target 选同一 Team，并让各自的描述文件都包含该组，扩展另需完全保护。若使用自有标识符，同步调整工程、两个 `.entitlements`、`Shared/WidgetData.swift` 中的组名及 CI 标识符检查；改应用 ID 另见 [移动端说明](mobile.md)。更换 Team 或标识符可能导致原 Keychain 数据不可访问。
-3. 选 **App** scheme 和目标设备运行；分发测试用 Product → Archive 与 TestFlight。不要在仓库内存放私钥或签名材料。若组件缺失，优先核对最终签名产物，而非改变设备安全设置。
+3. 选 **App** scheme 和目标设备运行；已加入 Apple Developer Program 的团队可用 Product → Archive 与 TestFlight 分发测试。不要在仓库内存放私钥或签名材料。若组件缺失，优先核对最终签名产物。
 
 对已签名的真机归档，可在 Mac 上检查嵌入和权限：
 
@@ -41,6 +52,7 @@ codesign -d --entitlements - "$ext"
 ## 数据与验证
 
 - 主程序通过本地 Capacitor 插件 `Sub2HomeWidget.publish` 提交快照。原生层按 `WidgetData` 校验、重新编码，以完全文件保护和原子替换写入共享组的 `widget-v1.json` 并排除备份。共享组不包含 API Key、授权会话、站点地址、原始响应或完整配置。扩展不链接 Capacitor 或凭据存储插件。
-- 普通更新合并为每分钟最多一次时间线请求。移除站点、隐藏金额或清空快照时可提前请求刷新；空对象 `{}` 用于删除文件。文件保护和视图隐私标记不等于系统已立即清除旧的渲染缓存。
+- 普通更新合并为每分钟最多一次 WidgetKit 时间线请求。卡片点击只接受固定的 `sub2monitor://refresh`，不接受参数、路径、端口等变体；冷启动和热启动都只转发无参数的 `manualRefresh` 事件。点击后 30 秒内的首份有效快照可提前请求刷新，连续手动请求按 15 秒合并。移除站点、隐藏金额或清空快照时可立即请求刷新；空对象 `{}` 用于删除文件。文件保护和视图隐私标记不等于系统已立即清除旧的渲染缓存。
+- `startLive`、`stopLive` 和 `liveStatus` 返回运行状态、系统可用性与共享容器状态。活动使用独立的只读汇总投影，普通更新按 15 秒合并，空包或无效数据立即请求清空读数。过期时间从采样时刻算起，重新展示不会延长有效期。上述时间是应用侧提交控制，并非系统保证的显示频率。
 - 在 Apple Silicon Mac 上完成同步后，执行 `BITRISE_DEPLOY_DIR="$PWD/out" bash ci/bitrise-ios.sh`，再执行 `BITRISE_DEPLOY_DIR="$PWD/out" bash ci/bitrise-ipa.sh`。前者测试共享模型并验证模拟器嵌入、启动和仪表盘；后者在打包前、重新解压后各校验一次真机架构、扩展类型和版本。脚本核对源权限配置，不证明真机签名生效。
-- 真机验收：在 iPhone 和 iPad 分别添加各尺寸、并列两个不同站点实例；检查浅色/深色、金额开关、锁屏再解锁、数据过期、删除站点和退出后的显示。另确认 15/16 上主程序仍可启动。以上设备体验需要实际安装验证。
+- 真机验收：在 iPhone 和 iPad 分别添加各尺寸、并列两个不同站点实例；检查浅色/深色、金额开关、锁屏再解锁、数据过期、删除站点和退出后的显示。分别在主程序未运行、已打开、后台挂起时点击卡片，确认刷新并更新采样时间。开启活动后检查锁屏和支持的灵动岛不显示站名或金额，等待三分钟过期、刷新、结束；再检查系统关闭授权、移除活动和没有共享组时的表现。另确认 15/16 上主程序仍可启动。以上设备体验需要实际安装验证。

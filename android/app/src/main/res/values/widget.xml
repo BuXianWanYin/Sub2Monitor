@@ -6,6 +6,11 @@
     <string name="widget_name_wide">超大 · 横向总览</string>
     <string name="widget_description">选择全部站点或单站，查看并发趋势与可用账号。每张卡可独立隐藏消费。</string>
     <string name="widget_configure">设置桌面组件</string>
+    <string name="widget_refresh">打开应用并立即刷新</string>
+    <string name="monitor_channel">桌面组件刷新</string>
+    <string name="monitor_title">桌面组件刷新中</string>
+    <string name="monitor_message">每 %1$d 秒采样，息屏或省电时降至每分钟一次</string>
+    <string name="monitor_stop">停止刷新</string>
     <string name="widget_all">全部站点</string>
     <string name="widget_choose">监控范围</string>
     <string name="widget_no_sites">打开 Sub2Monitor 同步后，可点组件右上角「···」选择站点。</string>

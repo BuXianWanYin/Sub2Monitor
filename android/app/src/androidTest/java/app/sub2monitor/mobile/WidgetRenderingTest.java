@@ -89,6 +89,13 @@ public class WidgetRenderingTest {
                     v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
                     v.layout(0,0,w,h);
                     v.draw(new android.graphics.Canvas(bm));
+                    View refresh=v.findViewById(R.id.widget_refresh);
+                    assertTrue(refresh.hasOnClickListeners());
+                    assertEquals(c.getString(R.string.widget_refresh),refresh.getContentDescription());
+                    assertTrue(refresh.getWidth() >= Math.floor(dp*24));
+                    assertTrue(refresh.getRight() <= v.findViewById(R.id.widget_configure).getLeft());
+                    assertTrue(v.findViewById(R.id.widget_configure).hasOnClickListeners());
+                    assertTrue(v.findViewById(R.id.widget_root).hasOnClickListeners());
                     assertEquals(id==a?"S2":c.getString(R.string.widget_title),((TextView)v.findViewById(R.id.widget_title)).getText().toString());
                     assertEquals(id==a?0:3,((LinearLayout)v.findViewById(R.id.widget_rows)).getChildCount());
                     String cost=((TextView)v.findViewById(R.id.widget_cost)).getText().toString()+((TextView)v.findViewById(R.id.widget_total_cost)).getText().toString();

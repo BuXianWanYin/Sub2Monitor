@@ -1,7 +1,10 @@
+import ActivityKit
 import AppIntents
 import Foundation
 import SwiftUI
 import WidgetKit
+
+private let refreshURL = URL(string: "sub2monitor://refresh")!
 
 // A stable opaque ID, not the editable display name, identifies each site.
 struct MonitorSite: AppEntity {
@@ -46,6 +49,7 @@ struct MonitorEntry: TimelineEntry {
     let hidden: Bool
     let stale: Bool
     let missingSite: Bool
+    let missingGroup: Bool
 
     init(_ data: WidgetData?, at date: Date, site: MonitorSite? = nil, hideAmounts: Bool = true) {
         self.date = date
@@ -54,6 +58,7 @@ struct MonitorEntry: TimelineEntry {
         let old = selected?.sampledAt.map { date.timeIntervalSince($0) >= WidgetData.freshness } ?? false
         stale = old
         missingSite = data != nil && selected == nil
+        missingGroup = data == nil && WidgetData.fileURL == nil
         hidden = hideAmounts
         // Hidden amounts never enter a rendered timeline, even as accessibility labels.
         if hideAmounts || old { selected?.today = nil }
@@ -165,14 +170,31 @@ private struct Crystal: View {
 }
 
 private struct Sparkline: View {
-    let stats: WidgetStats
-    var expanded = false
+    let points: [Int]
+    let minutes: Int
+    let tint: Color
+    let expanded: Bool
+    let offline: Bool
+
+    init(stats: WidgetStats, expanded: Bool = false) {
+        points = stats.points
+        minutes = stats.minutes
+        tint = stats.tint
+        self.expanded = expanded
+        offline = stats.online == 0
+    }
+
+    init(state: MonitorActivityAttributes.ContentState) {
+        points = state.points
+        minutes = state.minutes
+        tint = .mint
+        expanded = false
+        offline = false
+    }
 
     var body: some View {
-        let points = stats.points
-        let tint = stats.tint
-        if stats.online == 0 || points.isEmpty {
-            Text(stats.online == 0 ? "离线" : "暂无趋势")
+        if offline || points.isEmpty {
+            Text(offline ? "离线" : "暂无趋势")
                 .font(.caption2).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -212,7 +234,37 @@ private struct Sparkline: View {
                 context.stroke(Path(ellipseIn: ring), with: .color(tint), lineWidth: weight * 2)
             }
             .widgetAccentable()
-            .accessibilityLabel("最近 \(stats.minutes) 分钟并发趋势")
+            .accessibilityLabel("最近 \(minutes) 分钟并发趋势")
+        }
+    }
+}
+
+// Small widgets have a single tap target, set by widgetURL on the root.
+// Larger widgets and the expanded Live Activity also support a dedicated Link.
+private struct RefreshControl: View {
+    var wholeCard = false
+    var showTitle = true
+
+    private var label: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrow.clockwise")
+            if showTitle { Text("刷新") }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .padding(.horizontal, showTitle ? 9 : 5)
+        .frame(minWidth: 22, minHeight: showTitle ? 26 : 22)
+        .foregroundStyle(.primary)
+        .background(Color.primary.opacity(0.09), in: Capsule())
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("打开 Sub2Monitor 刷新")
+    }
+
+    var body: some View {
+        if wholeCard {
+            label
+        } else {
+            Link(destination: refreshURL) { label }
         }
     }
 }
@@ -220,9 +272,13 @@ private struct Sparkline: View {
 private struct MonitorView: View {
     let entry: MonitorEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
     private var wide: Bool { family == .systemExtraLarge }
     private var small: Bool { family == .systemSmall }
     private var medium: Bool { family == .systemMedium }
+    // StandBy removes the widget background. Suppress site labels and
+    // amounts there in addition to the system's privacy redaction.
+    private var hideAmounts: Bool { entry.hidden || !showsBackground }
 
     var body: some View {
         Group {
@@ -235,12 +291,12 @@ private struct MonitorView: View {
                         HStack {
                             capacity(stats)
                             Spacer(minLength: 2)
-                            if entry.hidden {
+                            if hideAmounts {
                                 Text(stats.id == nil ? "\(stats.online)/\(stats.total) 在线" : "\(stats.minutes) 分钟")
                                     .font(.system(size: 10)).foregroundStyle(.secondary)
                             }
                         }
-                        if !entry.hidden {
+                        if !hideAmounts {
                             Text("今日 \(amount(stats))").font(.system(size: 11, weight: .medium)).monospacedDigit()
                         }
                     }
@@ -255,7 +311,7 @@ private struct MonitorView: View {
                             Spacer(minLength: 0)
                             metric("今日消费", amount(stats), size: 25)
                             metric("今日 Token", compact(stats.tokens), size: 25)
-                        }.frame(maxWidth: 210, alignment: .leading)
+                        }.frame(maxWidth: 250, alignment: .leading)
                         Divider()
                         siteRows().frame(maxWidth: .infinity)
                     }
@@ -264,10 +320,13 @@ private struct MonitorView: View {
                 }
             } else {
                 VStack(spacing: 7) {
-                    Image(systemName: "chart.xyaxis.line").font(.title2).foregroundStyle(.secondary)
-                    Text(entry.missingSite ? "站点不可用" : "待同步").font(.headline)
-                    Text(entry.missingSite ? "编辑小组件选择站点" : "打开 Sub2Monitor 更新")
+                    Image(systemName: entry.missingGroup ? "exclamationmark.triangle" : "chart.xyaxis.line")
+                        .font(.title2).foregroundStyle(.secondary)
+                    Text(entry.missingGroup ? "共享空间不可用" : entry.missingSite ? "站点不可用" : "待同步")
+                        .font(.headline)
+                    Text(entry.missingGroup ? "请检查签名与共享组" : entry.missingSite ? "编辑小组件选择站点" : "解锁后打开应用刷新")
                         .font(.caption).foregroundStyle(.secondary)
+                    RefreshControl(wholeCard: small)
                 }
             }
         }
@@ -279,17 +338,20 @@ private struct MonitorView: View {
         .padding(small || medium ? 12 : 18)
         .privacySensitive()
         .containerBackground(for: .widget) { Crystal(tint: entry.stats?.tint ?? .mint) }
+        .widgetURL(refreshURL)
     }
 
     private func heading(_ stats: WidgetStats) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: small ? 4 : 6) {
             dot(stats)
-            Text(stats.name ?? "全站").font(.system(size: small ? 14 : 16, weight: .bold))
+            Text(stats.id == nil ? "全站" : (showsBackground ? stats.name ?? "单站" : "单站"))
+                .font(.system(size: small ? 14 : 16, weight: .bold))
             if stats.id == nil && !small {
                 Text("\(stats.online)/\(stats.total) 在线").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             timestamp(stats)
+            RefreshControl(wholeCard: small, showTitle: !small)
         }
     }
 
@@ -301,10 +363,12 @@ private struct MonitorView: View {
                 } else if !small {
                     Image(systemName: "clock")
                 }
-                if entry.stale && !Calendar.current.isDate(date, inSameDayAs: entry.date) {
-                    Text(date.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()))
-                } else {
-                    Text(date, style: .time).monospacedDigit()
+                if !small || !entry.stale {
+                    if entry.stale && !Calendar.current.isDate(date, inSameDayAs: entry.date) {
+                        Text(date.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()))
+                    } else {
+                        Text(date, style: .time).monospacedDigit()
+                    }
                 }
             } else {
                 Text("离线")
@@ -350,12 +414,13 @@ private struct MonitorView: View {
                     Text("全站").font(.system(size: 13, weight: .bold))
                     headline(stats, size: 20)
                     Spacer(minLength: 0)
-                    if entry.hidden {
+                    if hideAmounts {
                         Text("\(stats.online)/\(stats.total) 在线").foregroundStyle(.secondary)
                     } else {
                         Text(amount(stats)).bold().monospacedDigit()
                     }
                     timestamp(stats)
+                    RefreshControl()
                 }.font(.system(size: 11))
             } else {
                 heading(stats)
@@ -384,7 +449,8 @@ private struct MonitorView: View {
                 HStack(spacing: medium ? 6 : 10) {
                     HStack(spacing: 6) {
                         dot(site)
-                        Text(site.name ?? "—").font(.system(size: medium ? 12 : 15, weight: .bold))
+                        Text(showsBackground ? site.name ?? "—" : "站点")
+                            .font(.system(size: medium ? 12 : 15, weight: .bold))
                     }.frame(width: medium ? 56 : 72, alignment: .leading)
                     Sparkline(stats: site)
                         .frame(maxWidth: .infinity, maxHeight: medium ? 28 : 56)
@@ -406,7 +472,7 @@ private struct MonitorView: View {
     }
 
     private func amount(_ stats: WidgetStats) -> String {
-        if entry.hidden { return "••••" }
+        if hideAmounts { return "••••" }
         guard let value = stats.today else { return "—" }
         return "$" + value.formatted(.number.precision(.fractionLength(2)))
     }
@@ -428,7 +494,7 @@ private struct MonitorView: View {
                 headline(stats, size: medium ? 28 : 43)
                 Spacer(minLength: 3)
                 if !medium { Text("\(stats.minutes) 分钟趋势").font(.caption).foregroundStyle(.secondary) }
-                else if !entry.hidden { Text(amount(stats)).font(.caption.bold()).monospacedDigit() }
+                else if !hideAmounts { Text(amount(stats)).font(.caption.bold()).monospacedDigit() }
                 capacity(stats)
             }
             Sparkline(stats: stats, expanded: !medium)
@@ -451,15 +517,138 @@ private struct MonitorView: View {
     }
 }
 
-@main
 struct MonitorWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: WidgetData.kind, intent: MonitorConfiguration.self, provider: MonitorProvider()) {
             MonitorView(entry: $0)
         }
         .configurationDisplayName("Sub2Monitor · 监控概览")
-        .description("查看最近的并发与可用账号快照。长按编辑，可分别选择站点和隐藏消费金额。")
+        .description("轻点打开应用刷新并发与可用账号。长按编辑，可分别选择站点和隐藏消费金额。")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
+    }
+}
+
+// Do not read WidgetData here. A Live Activity only receives the public,
+// aggregate projection from the app, even if a home widget shows amounts.
+private struct LiveSummary: View {
+    let context: ActivityViewContext<MonitorActivityAttributes>
+
+    var body: some View {
+        let state = context.state
+        HStack(spacing: 12) {
+            if let stamp = state.sampledAt, !context.isStale {
+                reading("在线", "\(state.online)/\(state.total)")
+                reading("并发", compact(state.users))
+                reading("可用", compact(state.available))
+                VStack(alignment: .trailing, spacing: 2) {
+                    Sparkline(state: state).frame(height: 25)
+                    Text(stamp, style: .time).font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(minWidth: 52, maxWidth: 104)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let stamp = state.sampledAt {
+                        Text("旧快照 · \(stamp, style: .time)").foregroundStyle(.orange)
+                    } else {
+                        Text("待同步")
+                    }
+                    Text("轻点打开应用，获取最新概览").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .fontDesign(.rounded)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.65)
+        .dynamicTypeSize(...DynamicTypeSize.large)
+    }
+
+    private func reading(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title3.bold())
+            Text(label).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct MonitorLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: MonitorActivityAttributes.self) { context in
+            VStack(spacing: 10) {
+                HStack {
+                    brand
+                    Spacer(minLength: 4)
+                    RefreshControl()
+                }
+                LiveSummary(context: context)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(
+                LinearGradient(colors: [.mint.opacity(0.17), .blue.opacity(0.09), .purple.opacity(0.18)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .foregroundStyle(.white)
+            .activityBackgroundTint(Color(red: 0.04, green: 0.08, blue: 0.16).opacity(0.9))
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(refreshURL)
+        } dynamicIsland: { context in
+            let stale = context.isStale || context.state.sampledAt == nil
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    brand
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    RefreshControl()
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    LiveSummary(context: context).padding(.horizontal, 6)
+                }
+            } compactLeading: {
+                symbol(stale: stale)
+            } compactTrailing: {
+                if stale {
+                    Text(context.state.sampledAt == nil ? "待同步" : "已过期")
+                        .font(.caption2).foregroundStyle(.orange)
+                } else {
+                    Text(compact(context.state.users))
+                        .font(.caption.bold()).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .accessibilityLabel("并发 \(compact(context.state.users))")
+                }
+            } minimal: {
+                symbol(stale: stale)
+            }
+            .widgetURL(refreshURL)
+            .keylineTint(stale ? Color.orange : Color.mint)
+        }
+    }
+
+    private var brand: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "waveform.path.ecg").foregroundStyle(.mint)
+            Text("Sub2Monitor")
+        }
+        .font(.subheadline.bold())
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    private func symbol(stale: Bool) -> some View {
+        Image(systemName: stale ? "arrow.clockwise" : "waveform.path.ecg")
+            .foregroundStyle(stale ? Color.orange : Color.mint)
+            .accessibilityLabel(stale ? "打开应用刷新" : "Sub2Monitor")
+    }
+}
+
+@main
+struct MonitorWidgets: WidgetBundle {
+    var body: some Widget {
+        MonitorWidget()
+        MonitorLiveActivity()
     }
 }

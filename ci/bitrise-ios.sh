@@ -32,7 +32,8 @@ let now = Date(timeIntervalSince1970: 1800000000)
 let sample: [String: Any] = [
     "online": 1, "total": 1, "at": 1800000000000, "minutes": 15, "points": [0, 4, 2],
     "codes": [429, 529], "values": [4, NSNull()] as [Any], "coverage": [1, 0],
-    "limits": [2, NSNull()] as [Any], "extra": "discard-me"
+    "limits": [2, NSNull()] as [Any], "extra": "discard-me",
+    "users": 2, "available": 4, "today": 98.76, "tokens": 3456789
 ]
 var site = sample
 site["id"] = String(repeating: "a", count: 32)
@@ -54,8 +55,27 @@ site["points"] = Array(repeating: 0, count: 73)
 let oversized = try decode([site])
 precondition(oversized == nil)
 print("PASS: shared widget model round trip, redaction and bounds.")
+typealias State = MonitorActivityAttributes.ContentState
+let live = State(second.summary)
+precondition(live.sampledAt == now && live.online == 1 && live.total == 1 && live.users == 2)
+let encoded = try JSONEncoder().encode(live)
+let keys = Set((try JSONSerialization.jsonObject(with: encoded) as! [String: Any]).keys)
+precondition(keys == ["online", "total", "users", "available", "sampledAt", "minutes", "points"])
+precondition(encoded.count < 4096)
+precondition(State(second.sites[0]) == State(nil))
+precondition(State(nil).sampledAt == nil && State(nil).points.isEmpty)
+precondition(!WidgetPolicy.isFresh(nil, now: now))
+precondition(WidgetPolicy.isFresh(now.addingTimeInterval(-179), now: now))
+precondition(!WidgetPolicy.isFresh(now.addingTimeInterval(-180), now: now))
+precondition(!WidgetPolicy.isFresh(now.addingTimeInterval(6), now: now))
+precondition(WidgetPolicy.isManualRefresh(URL(string: "sub2monitor://refresh")!))
+for other in ["sub2monitor://refresh?x=1", "sub2monitor://refresh#x", "sub2monitor://refresh/site",
+              "sub2monitor://user@refresh", "sub2monitor://refresh:80", "https://refresh", "sub2monitor://start"] {
+    precondition(!WidgetPolicy.isManualRefresh(URL(string: other)!))
+}
+print("PASS: aggregate Live Activity payload, expiry and fixed refresh URL.")
 SWIFT
-xcrun --sdk macosx swiftc ios/App/Shared/WidgetData.swift "$work/main.swift" -o "$work/check-widget-data"
+xcrun --sdk macosx swiftc ios/App/Shared/WidgetData.swift ios/App/App/LiveMonitor.swift "$work/main.swift" -o "$work/check-widget-data"
 "$work/check-widget-data"
 xcrun simctl list -j > "$work/simulators.json"
 choice=$(node - "$work/simulators.json" <<'NODE'

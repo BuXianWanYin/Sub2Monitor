@@ -12,7 +12,9 @@ import {selectHTML,installSelects} from './glass-select.mjs'
 import { boardCard, boardTable } from './board.mjs'
 import { layouts, resolveMode, order } from './layout.mjs'
 import { createHomeSnapshot } from '../mobile/widget-snapshot.mjs'
-import { syncHomeWidget } from '../mobile/android-widget.mjs'
+import { nativeWidget, syncHomeWidget } from '../mobile/android-widget.mjs'
+import { createWidgetControl, dueForBackground, periods } from '../mobile/widget-control.mjs'
+import { widgetPanel } from '../mobile/widget-panel.mjs'
 import { webService } from '../web/pwa.mjs'
 import { takeNotice, aggregateFallback } from './notices.mjs'
 import releaseConfig from '../../updates.json'
@@ -782,21 +784,102 @@ const itemFor=site=>{
 }
 const picker=host?createPicker({host,modal,open,dismiss,inform,icon,head,
  read:()=>({list:active().map(itemFor),minutes:rangeMin,costs,preview})}):null
-let widgetTimer,widgetReady=null
+let widgetTimer,widgetReady=null,widgetControl=null,widgetBusy=false,widgetPeriod=30,widgetQueued=false
+const canMonitor=()=>!offline&&!locked&&!preview&&active().some(site=>{
+ const row=dataFor(site)
+ return row&&!row.halt&&(site.authMode!=='admin'||site.authenticated||site.remember)
+})
+function widgetSettings(){
+ const apple=widgetControl?.apple??(window.Capacitor?.getPlatform?.()==='ios')
+ const html=widgetPanel({apple,state:widgetControl?.state??{},chosen:widgetPeriod,
+   preview,ready:canMonitor(),busy:widgetBusy,widgetReady})
+ open(head(apple?'桌面小组件与实时活动':'桌面小组件与刷新')+html)
+}
+function widgetOpen(){return modal.open&&!!modal.querySelector('#mw-control')}
+function widgetChanged(){
+ if(widgetOpen()&&!widgetBusy)widgetSettings()
+}
+async function widgetAction(action,button){
+ if(action==='home-widget'){
+  widgetPeriod=widgetControl?.state.interval??30
+  widgetSettings()
+  await widgetControl?.inspect()
+  return
+ }
+ if(!widgetOpen()||widgetBusy)return
+ if(action==='mw-interval'){
+  const next=Number(button?.dataset.seconds)
+  if(periods.includes(next)){widgetPeriod=next;widgetSettings()}
+  return
+ }
+ widgetBusy=true
+ widgetSettings()
+ let note=''
+ try{
+  if(action==='mw-refresh')note=await refreshFromHome()
+  else if(widgetControl){
+   const result=await widgetControl.setRunning(action==='mw-start',widgetPeriod)
+   note=result.running?'已开启':'已停止'
+  }
+ }catch(e){note=e.message}
+ finally{
+  widgetBusy=false
+  if(widgetOpen()){
+   widgetSettings()
+   modal.querySelector('.mw-result').textContent=note
+  }
+ }
+}
+async function refreshFromHome(){
+ if(!canMonitor())return '请先登录并启用站点'
+ const now=Date.now()
+ if(now>=job&&now-job<3000)return '站点正在更新，请稍候'
+ job=now
+ // A cold start or visibility event may already have started the same sample.
+ const targets=active().filter(s=>{
+  const r=dataFor(s)
+  return r&&!r.busy&&!r.halt&&(!r.startedAt||now<r.startedAt||now-r.startedAt>=2500)
+ })
+ await Promise.all(targets.map(s=>poll(s,true)))
+ if(!canMonitor())return '暂无可用站点'
+ const ok=await publishWidget()
+ const good=active().filter(s=>readable(dataFor(s)?.frame)).length
+ if(!good)return '尚未取得有效采样'
+ const message=ok?'已提交更新 · '+good+' 站，桌面显示由系统调度':'已更新主面板，桌面组件暂不可用'
+ if(!widgetOpen())inform(message)
+ return message
+}
+function initWidgets(){
+ if(host||web||offline)return
+ try{
+  widgetControl=createWidgetControl({native:nativeWidget(),allowed:canMonitor,hidden:()=>document.hidden,
+   tick:seconds=>tick(seconds),refresh:refreshFromHome,changed:widgetChanged})
+  widgetControl?.attach().then(()=>{if(!canMonitor())widgetControl.invalidate()}).catch(()=>{})
+ }catch{widgetControl=null}
+}
 const mobileSnapshot=!web&&!host?createHomeSnapshot():null
 function publishWidget(){
  clearTimeout(widgetTimer);widgetTimer=0
  if(web)return
  if(host){if(!locked)picker.sync()}
  else if(!offline){
+  if(!canMonitor())widgetControl?.invalidate()
   let packet=null
   try{packet=mobileSnapshot(preview||locked?[]:active().map(itemFor),rangeMin,costs)}
   catch{widgetReady=false;syncHomeWidget(null).catch(()=>{});return}
-  syncHomeWidget(packet).then(ok=>{widgetReady=ok}).catch(()=>{widgetReady=false})
+  return syncHomeWidget(packet).then(ok=>{widgetReady=ok;return ok}).catch(()=>{widgetReady=false;return false})
  }
 }
 let dirty=new Set(),boardTimer,primaryPending=false
 function queueBoard(site,supplement=false){
+ // Avoid relying on hidden WebView timers or painting the invisible dashboard.
+ if(mobileSnapshot&&document.hidden&&!offline){
+  if(!widgetQueued){
+   widgetQueued=true
+   Promise.resolve().then(()=>{widgetQueued=false;publishWidget()})
+  }
+  return
+ }
  syncBillDialog()
  if(dashboardVisible){
   dirty.add(site.id)
@@ -952,13 +1035,16 @@ async function completeFrame(s,r,base,ticket,requested,selection){
  }
  queueBoard(s,true)
 }
-async function poll(s,force=false){
+async function poll(s,force=false,backgroundSeconds=0){
  const r=dataFor(s)
  if(!s.enabled||!r)return
  if(r.busy){if(force)r.manualQueued=true;return}
- if(!force&&(r.halt||r.manualOnly||r.due>Date.now()))return
+ if(backgroundSeconds){
+  if(!dueForBackground(r,backgroundSeconds,Date.now()))return
+ }else if(!force&&(r.halt||r.manualOnly||r.due>Date.now()))return
  r.busy=true
  const ticket=epoch,requested=rangeMin,started=Date.now(),selection=choices.pair
+ if(mobileSnapshot)r.startedAt=started
  let pending=null
  try{
   const raw=preview?demoFrame(Number(s.id.slice(4))%3,requested):await call('poll',{id:s.id,minutes:requested,pair:selection,split:true,...(force?{manual:true}:{})})
@@ -983,8 +1069,10 @@ async function poll(s,force=false){
  }
 }
 let currentDay=billingDay(Date.now())
-function tick(){
- if(!host&&document.hidden)return
+function tick(backgroundSeconds=0){
+ if(backgroundSeconds){
+  if(!mobileSnapshot||!document.hidden||!widgetControl?.state.running||!canMonitor())return
+ }else if(!host&&document.hidden)return
  const day=billingDay(Date.now())
  if(day!==currentDay){
   currentDay=day
@@ -999,7 +1087,7 @@ function tick(){
    const next=expireGroupBill(r.frame,Date.now())
    if(next!==r.frame){r.frame=next;queueBoard(s,true)}
   }
-  poll(s)
+  poll(s,false,backgroundSeconds)
  }
 }
 function chooseRange(m){
@@ -1105,7 +1193,7 @@ async function checkVersion(a){
 function settings(){
  open(head('设置')+'<div class="listbox">'+option('sites','站点管理','list')+option('add','添加站点','add')+
   option('views','布局与筛选','sliders')+(host?option('wide','切换宽屏 / 窄屏','list')+option('widgets','桌面挂件','pulse'):'')+
-  (!web&&!host&&!offline?option('home-widget','桌面小组件','pulse'):'')+
+  (!web&&!host&&!offline?option('home-widget',widgetControl?.apple?'桌面小组件与实时活动':'桌面小组件与刷新','pulse'):'')+
   option('privacy',costs?'隐藏消费金额':'显示消费金额',costs?'eye':'closed')+option('range','趋势范围 · '+range(rangeMin),'clock')+
   (!preview?option('preview','查看模拟数据','pulse'):!offline?option('real','退出演示','back'):'')+
   (active().length?option('records','告警记录','bell'):'')+
@@ -1329,12 +1417,7 @@ async function action(a,button){
   return
  }
  if(locked)return inform('请先解锁系统安全存储并重试。')
- if(a==='home-widget'&&!web&&!host&&!offline){
-  const apple=window.Capacitor?.getPlatform?.()==='ios'
-  const hint=apple?'长按主屏幕空白处 → 编辑 → 添加小组件，搜索 Sub2Monitor。长按已添加的组件，选择「编辑小组件」。超大号需 iPad。':'长按桌面空白处 → 小组件 → Sub2Monitor，选择尺寸。使用组件的设置入口单独调整。超大号需要足够的桌面空间。'
-  const state=widgetReady===false?(apple?'共享空间不可用，请检查签名是否包含小组件扩展及 App Groups。':'暂时无法更新，请确认桌面支持小组件并打开应用刷新。'):preview?'演示数据不会发送到桌面。':'快照取自主应用前台采样，更新由系统调度。'
-  open(head('桌面小组件')+'<div class="panel"><p>'+hint+'</p><p>每个组件可独立选择全站或单站、隐藏消费。关闭主面板金额显示后，所有组件均不显示金额。</p><p class="notice">'+state+'</p></div>');return
- }
+ if((a==='home-widget'||a.startsWith('mw-'))&&!web&&!host&&!offline)return widgetAction(a,button)
  if(a==='privacy'){costs=!costs;persist('cost',costs);dismiss();draw();return}
  if(a==='preview'){dismiss();previewStart();return}
  if(a==='real'){dismiss();await reload();return}
@@ -1395,7 +1478,10 @@ $('#manage').dataset.act='sites';$('#period').dataset.act='range'
 window.addEventListener('resize',()=>{clearHints();cancelAnimationFrame(frameTimer);frameTimer=requestAnimationFrame(()=>{if(dashboardVisible){resizeFeed();showBoard();fit(app)}})})
 if(web)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden){tick();for(const s of active())fetchLog(s,dataFor(s))}
+ if(!document.hidden){
+  if(mobileSnapshot&&!offline){draw();widgetControl?.resume()}
+  tick();for(const s of active())fetchLog(s,dataFor(s))
+ }
  else if(mobileSnapshot&&!offline&&widgetTimer)publishWidget()
 })
 async function init(){
@@ -1409,6 +1495,7 @@ async function init(){
   offline=!call||!!host?.demo
   if(offline)previewStart()
   else await reload()
+  initWidgets()
   app.dataset.ready='true'
   setInterval(tick,1000)
  }catch{

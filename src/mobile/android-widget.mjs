@@ -69,17 +69,26 @@ function project(snapshot){
 
 let plugin, delivered, pending = Promise.resolve()
 
+// Use one Capacitor registration for control events and snapshots.
+export function nativeWidget() {
+  if(!Capacitor.isNativePlatform())return null
+  const platform=Capacitor.getPlatform()
+  if(!['android','ios'].includes(platform)||!Capacitor.isPluginAvailable('Sub2HomeWidget'))return null
+  plugin ??= registerPlugin('Sub2HomeWidget')
+  return {platform,plugin}
+}
+
 // Serialize writes: a late response cannot repopulate a widget cleared by logout.
 export async function syncHomeWidget(snapshot) {
   if (!Capacitor.isNativePlatform() || !['android','ios'].includes(Capacitor.getPlatform())) return false
   const payload = project(snapshot)
   pending = pending.then(async () => {
     try {
-      if (!Capacitor.isPluginAvailable('Sub2HomeWidget')) return false
+      const native=nativeWidget()
+      if(!native)return false
       const signature = JSON.stringify(payload)
       if (signature === delivered) return true
-      plugin ??= registerPlugin('Sub2HomeWidget')
-      await plugin.publish(payload)
+      await native.plugin.publish(payload)
       delivered = signature
       return true
     } catch {

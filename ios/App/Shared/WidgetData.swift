@@ -1,4 +1,7 @@
 import Foundation
+#if os(iOS) && canImport(ActivityKit)
+import ActivityKit
+#endif
 
 // Compiled into both targets. Only the typed projection, never the incoming
 // bridge dictionary, is encoded into the App Group file.
@@ -102,3 +105,36 @@ struct WidgetData: Codable, Sendable {
         return decode(bytes)
     }
 }
+
+// Live Activities are public even when the device is locked. Keep both the
+// static attributes and the dynamic payload independent of the App Group file.
+struct MonitorActivityAttributes: Codable, Sendable {
+    struct ContentState: Codable, Hashable, Sendable {
+        let sampledAt: Date?
+        let online, total: Int
+        let users, available: Double?
+        let minutes: Int
+        let points: [Int]
+
+        // The host checks freshness. A missing sample or a single-site record
+        // must not preserve the previous readings on the Lock Screen.
+        init(_ summary: WidgetStats?) {
+            let aggregate: WidgetStats? = summary.flatMap { stats in
+                stats.id == nil && stats.name == nil && stats.online > 0 && stats.sampledAt != nil ? stats : nil
+            }
+            sampledAt = aggregate?.sampledAt
+            online = aggregate?.online ?? 0
+            total = aggregate?.total ?? 0
+            users = aggregate?.users
+            available = aggregate?.available
+            minutes = aggregate?.minutes ?? 0
+            points = aggregate?.points ?? []
+        }
+    }
+}
+
+// The macOS model check also exercises the projection without linking ActivityKit.
+#if os(iOS) && canImport(ActivityKit)
+@available(iOS 17.0, *)
+extension MonitorActivityAttributes: ActivityAttributes {}
+#endif

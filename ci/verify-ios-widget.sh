@@ -13,6 +13,8 @@ check() {
 }
 [[ -x "$bin" && -s "$bin" ]] || fail 'Missing embedded WidgetKit executable.'
 check "$app" MinimumOSVersion 15.0
+check "$app" NSSupportsLiveActivities true
+check "$app" CFBundleURLTypes.0.CFBundleURLSchemes.0 sub2monitor
 check "$ext" MinimumOSVersion 17.0
 check "$ext" DTPlatformName "$platform"
 check "$ext" CFBundleIdentifier app.sub2monitor.mobile.MonitorWidget
@@ -43,4 +45,4 @@ case "$platform" in
     ;;
   *) fail "Unexpected platform $platform." ;;
 esac
-echo "PASS: embedded MonitorWidget.appex ($platform arm64), versions, extension point and source entitlements."
+echo "PASS: embedded MonitorWidget.appex ($platform arm64), Live Activities flag, refresh scheme, versions, extension point and source entitlements."

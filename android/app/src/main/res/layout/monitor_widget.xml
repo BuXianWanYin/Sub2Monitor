@@ -2,14 +2,17 @@
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" xmlns:android="http://schemas.android.com/apk/res/android" android:background="@drawable/widget_background" android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:paddingBottom="6dp">
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="24dp" android:orientation="horizontal" android:gravity="center_vertical" >
-        <ImageView
+        <ImageView android:id="@+id/widget_logo"
             android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/widget_icon" android:contentDescription="@null"/>
         <TextView android:id="@+id/widget_title"
-            android:layout_width="0dp" android:layout_height="match_parent" style="@style/WidgetTextBase" android:layout_weight="1" android:textStyle="bold" android:textColor="@color/widget_ink" android:layout_marginStart="5dp" android:text="@string/widget_title" android:textSize="13sp"/>
+            android:layout_width="0dp" android:layout_height="match_parent" style="@style/WidgetTextBase" android:layout_weight="1" android:textStyle="bold" android:textColor="@color/widget_ink" android:text="@string/widget_title" android:textSize="13sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"/>
         <TextView android:id="@+id/widget_online"
             android:layout_width="wrap_content" android:layout_height="match_parent" style="@style/WidgetTextBase" android:maxWidth="64dp" android:textStyle="bold"/>
         <TextView android:id="@+id/widget_time"
             android:layout_width="wrap_content" android:layout_height="match_parent" style="@style/WidgetTextBase" android:layout_marginStart="8dp" android:textSize="10sp"/>
+        <ImageView android:id="@+id/widget_refresh"
+            android:layout_width="24dp" android:layout_height="match_parent" android:padding="4dp"
+            android:src="@drawable/widget_refresh" android:tint="@color/widget_blue" android:contentDescription="@string/widget_refresh"/>
         <TextView android:id="@+id/widget_configure"
             android:layout_width="28dp" android:layout_height="match_parent" style="@style/WidgetTextBase" android:gravity="center" android:text="···" android:textSize="16sp" android:textStyle="bold" android:contentDescription="@string/widget_configure"/>
     </LinearLayout>

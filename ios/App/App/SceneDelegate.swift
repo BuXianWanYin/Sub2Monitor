@@ -20,11 +20,26 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.rootViewController = MonitorBridgeViewController()
         window?.makeKeyAndVisible()
 
+        handleWidgetTap(connectionOptions.urlContexts)
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        handleWidgetTap(URLContexts)
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+    }
+
+    private func handleWidgetTap(_ contexts: Set<UIOpenURLContext>) {
+        guard #available(iOS 17, *),
+              contexts.contains(where: { WidgetPolicy.isManualRefresh($0.url) }),
+              let controller = window?.rootViewController as? MonitorBridgeViewController else { return }
+        // The cold launch can precede both bridge setup and JS listener registration.
+        controller.loadViewIfNeeded()
+        guard let bridge = controller.bridge as? CapacitorBridge,
+              let plugin = bridge.plugin(withName: "Sub2HomeWidget") as? Sub2HomeWidgetPlugin else { return }
+        bridge.dispatchQueue.async {
+            plugin.manualRefresh()
+        }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {

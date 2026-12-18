@@ -9,7 +9,7 @@ import {setChoices,projectErrors} from '../src/ui/error-options.mjs'
 const at=Date.now()
 const project=createHomeSnapshot()
 const read=f=>readFile(new URL('../'+f,import.meta.url),'utf8')
-const code=(await read('src/mobile/android-widget.mjs')).replace(/^import .*$/gm,'').replace('export async function','async function')
+const code=(await read('src/mobile/android-widget.mjs')).replace(/^import .*$/gm,'').replace('export function nativeWidget','function nativeWidget').replace('export async function','async function')
 function native(platform){
  const writes=[]
  const send=runInNewContext(code+'\nsyncHomeWidget',{
