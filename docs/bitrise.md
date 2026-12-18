@@ -1,6 +1,6 @@
 # Sub2Monitor · Apple 手动构建
 
-这个目录提供构建配置，不是安装包。配套分支 `build/mobile-1.3.14`，基线 `10d3f45b2d6a46d617f6c15907241b6e87b0d4aa`。项目根目录保留 `bitrise.yml`、`ci/bitrise-mac.sh`、`ci/bitrise-ios.sh`、`ci/bitrise-ipa.sh` 和本说明。不要覆盖缺少移动端脚本的旧版 main。
+Bitrise 从包含构建配置和 `ci/` 脚本的 `main` 分支读取根目录的 [bitrise.yml](../bitrise.yml)。如使用 GitHub Actions，请看 [iOS 真机 IPA 构建与下载](../README.md#ios-真机-ipa-构建与下载)。
 
 | Run Build 选择 | 执行顺序 | 应用产物 |
 | --- | --- | --- |
@@ -19,11 +19,11 @@
 
 模拟器测试不能证明签名和真机运行正常。首次安装后需在 iPhone 上实测启动、保存站点、退出后重新打开、HTTPS 刷新和告警显示。
 
-## 将来启用 Bitrise
+## 配置并手动运行 Bitrise
 
-1. 从上述基线新建分支，加入这五个文件。在决定启用后再通过 GitHub App 仅连接 Sub2Monitor，以 HTTPS 克隆，在该分支根目录读取 YAML。不要提交本机站点数据、密钥或发布目录。
+1. 通过 GitHub App 仅连接 Sub2Monitor，以 HTTPS 克隆，配置来源选择仓库中的 `bitrise.yml`。不要提交本机站点数据、密钥或发布目录。
 2. 选择配备 iOS Simulator 的 Apple Silicon Mac。配置使用 `osx-xcode-latest-stable`、`g2.mac.medium` 和 Node.js 24。运行前检查工作区套餐及可用额度。保留手动运行，不添加推送、PR 或定时触发。
-3. 在 Run Build 选择分支和工作流。所有模式共用锁定依赖安装和项目测试。联跑时 macOS 脚本失败仍尝试 iOS；若任一端失败，整次构建标记失败，另一端已通过的产物仍可保留。只有截图不代表打包成功。
+3. 在 Run Build 选择 `main` 分支和上表中的工作流。所有模式共用锁定依赖安装和项目测试。联跑时 macOS 脚本失败仍尝试 iOS；若任一端失败，整次构建标记失败，另一端已通过的产物仍可保留。只有截图不代表打包成功。
 4. 在构建详情查看私有产物。macOS 另有两份 JSON 和 `mac-arm64-SHA256SUMS`，通过 `shasum -a 256 -c mac-arm64-SHA256SUMS` 核验。DMG 使用临时签名，未做 Developer ID 公证。已安装 Rosetta 的 Mac 可在 `mac` 工作流设置 `MAC_ARCH=x64`。
 
 本配置不构建 Windows，不发布到 GitHub Releases，不创建公开下载页。

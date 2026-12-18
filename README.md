@@ -133,6 +133,13 @@ npm run demo
 | macOS | `npm run dist:mac` | 在 Mac 构建 DMG，发布签名与公证另行配置 |
 | Android / iOS | `npm run sync` → `npm run check:mobile` | 同步并校验原生工程，再用 `npm run open:android` 或 `npm run open:ios` 打开 |
 
-本轮为三端开发构建，保留之前的 Windows 正式版。[构建工作流](.github/workflows/build.yml)在指定构建分支推送时或手动选择 clients 时构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 及 iOS 模拟器 ZIP，不创建正式 Release。Windows 仅限手动选 win。iOS 模拟器包不是 iPhone 实机安装包。
+在 `main` 分支手动运行 [构建工作流](.github/workflows/build.yml) 时，选择 `clients` 可构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 和 iOS 未签名真机 IPA。推送到 `main` 不会自动构建，也不会创建 Release。仅手动选择 `win` 才会构建 Windows 版。
+
+### iOS 真机 IPA 构建与下载
+
+- **GitHub Actions**：打开 [Build local clients](https://github.com/BuXianWanYin/Sub2Monitor/actions/workflows/build.yml) → **Run workflow**，选择包含此配置的 `main`，将 `target` 设为 `ios`（仅 iOS）或 `clients`（三端）。iOS 构建成功后，在运行详情的 **Artifacts** 下载 `Sub2Monitor-ios-arm64-unsigned`。GitHub 自动打包为 ZIP，解压一次即可得到 `Sub2Monitor-1.3.14-ios-arm64-unsigned.ipa` 和 `iOS-SHA256SUMS`。截图和测试报告单独放在 `Sub2Monitor-ios-diagnostics`。
+- **[Bitrise 手动构建](docs/bitrise.md)**：在 **Run Build** 选择 `ios` 或 `apple`，从构建详情下载 `Sub2Monitor-1.3.14-ios-arm64-unsigned.zip`。
+
+模拟器只用于启动测试，真机包另用 `iphoneos` 构建。**未签名 IPA 不能直接安装**，请先核对 SHA-256，再在本机为自己的设备签名安装。
 
 [桌面端开发说明](docs/desktop.md) · [移动端构建说明](docs/mobile.md) · [上游权限目录](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/pkg/adminaccess/catalog.go)
