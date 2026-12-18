@@ -137,7 +137,9 @@ npm run demo
 
 ### iOS 真机 IPA 构建与下载
 
-- **GitHub Actions**：打开 [Build local clients](https://github.com/BuXianWanYin/Sub2Monitor/actions/workflows/build.yml) → **Run workflow**，选择包含此配置的 `main`，将 `target` 设为 `ios`（仅 iOS）或 `clients`（三端）。iOS 构建成功后，在运行详情的 **Artifacts** 下载 `Sub2Monitor-ios-arm64-unsigned`。GitHub 自动打包为 ZIP，解压一次即可得到 `Sub2Monitor-1.3.14-ios-arm64-unsigned.ipa` 和 `iOS-SHA256SUMS`。截图和测试报告单独放在 `Sub2Monitor-ios-diagnostics`。
+- **GitHub Actions**：打开 [Build local clients](https://github.com/BuXianWanYin/Sub2Monitor/actions/workflows/build.yml) → **Run workflow**，选择 `main` 分支，设置 `target=ios`（仅 iOS）或 `target=clients`（三端）。
+- **iOS 构建机**：`ios_runner` 可选 `macos-26`（默认）或 `macos-15`，两者均为 arm64。若容量不足，再点 **Run workflow**，改选另一项并启动新运行。此设置只影响 iOS，不影响 Windows。
+- **下载**：iOS 构建成功后，在运行详情的 **Artifacts** 下载 `Sub2Monitor-ios-arm64-unsigned`。GitHub 自动打包为 ZIP，解压一次即可得到 `Sub2Monitor-1.3.14-ios-arm64-unsigned.ipa` 和 `iOS-SHA256SUMS`。截图和测试报告单独放在 `Sub2Monitor-ios-diagnostics`。
 - **[Bitrise 手动构建](docs/bitrise.md)**：在 **Run Build** 选择 `ios` 或 `apple`，从构建详情下载 `Sub2Monitor-1.3.14-ios-arm64-unsigned.zip`。
 
 模拟器只用于启动测试，真机包另用 `iphoneos` 构建。**未签名 IPA 不能直接安装**，请先核对 SHA-256，再在本机为自己的设备签名安装。

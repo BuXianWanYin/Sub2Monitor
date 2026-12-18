@@ -10,6 +10,12 @@ on:
         type: choice
         default: clients
         options: [clients, mac, ios, android, win]
+      ios_runner:
+        description: "Apple Silicon runner for iOS"
+        required: true
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15]
 
 permissions:
   contents: read
@@ -85,10 +91,27 @@ jobs:
 
   ios:
     if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'ios'
-    name: iOS simulator smoke test and unsigned device IPA
-    runs-on: macos-26
+    name: iOS simulator smoke test and unsigned device IPA (${{ inputs.ios_runner == 'macos-15' && 'macos-15' || 'macos-26' }})
+    runs-on: ${{ inputs.ios_runner == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 45
     steps:
+      - name: Check Apple Silicon and Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(uname -m) == arm64 ]] || { echo "::error::Expected arm64"; exit 1; }
+          if [[ "${{ inputs.ios_runner == 'macos-15' }}" == true ]]; then
+            app=$(for path in /Applications/Xcode_26*.app; do
+              [[ $path =~ /Xcode_26(\.[0-9]+){0,2}\.app$ && -x "$path/Contents/Developer/usr/bin/xcodebuild" ]] || continue
+              echo "$path"
+            done | sort -V | tail -n 1)
+            [[ -n "$app" ]] || { echo "::error::No stable Xcode 26 installed"; exit 1; }
+            export DEVELOPER_DIR="$app/Contents/Developer"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          version=$(xcodebuild -version)
+          echo "$version"
+          [[ $version =~ ^Xcode[[:space:]]26([.][0-9]+)*[[:space:]] ]] || { echo "::error::Expected Xcode 26"; exit 1; }
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
