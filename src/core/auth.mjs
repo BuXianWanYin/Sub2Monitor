@@ -1,8 +1,10 @@
-// One explicit sign-in attempt per action; no session import, refresh or retry.
+// One explicit sign-in attempt per action; no session import or password replay.
 // Only verified admin access tokens live here, never in the profile object.
 const validToken = s => typeof s === 'string' && /^[A-Za-z0-9._~+/-]{1,8192}={0,2}$/.test(s) && s.length <= 8192
 const loggedIn = () => ({ authenticated: true, requires2FA: false })
 const cancelled = () => ({ authenticated: false, requires2FA: false })
+export const AUTH_LOCKED = Symbol('upstream-locked')
+const locked = reply => reply?.status === 423 || (reply?.status === 200 && reply.data?.code === 423)
 
 const isAdmin = user => user?.role === 'admin' && (user.status == null || user.status === 'active')
 
@@ -139,7 +141,7 @@ export function createAuth(authRequest, reject) {
   }
 
   // Only this app's explicitly saved, origin-bound records are eligible.
-  // Refresh is never sent in response to a rejected access token.
+  // No renewal from caller-supplied material.
   function persisted(entry) {
     if (!fresh(entry)) reject('请先重新登录，再启用记住登录。')
     if (entry.refresh) return { refresh: entry.refresh, access: '', expiresAt: 0 }
@@ -148,7 +150,9 @@ export function createAuth(authRequest, reject) {
   }
 
   function transient(reply) {
-    return !reply || reply.status === 429 || reply.status >= 500 || reply.status === 0
+    const code = reply?.status === 200 ? reply.data?.code : reply?.status
+    return !reply || reply.status === 0 || code === 408 || code === 429 ||
+      (Number.isInteger(code) && code >= 500 && code < 600)
   }
 
   // If refresh rotated but /me is temporarily unavailable, retry verification
@@ -166,6 +170,7 @@ export function createAuth(authRequest, reject) {
       if (!validToken(record.refresh) || access || until !== 0) return false
       const reply = await authRequest(site.url + '/api/v1/auth/refresh', { refresh_token: record.refresh })
       if (!current() || transient(reply)) return null
+      if (locked(reply)) return AUTH_LOCKED
       if (reply.status !== 200 || reply.data?.code !== 0) return false
       const data = reply.data.data
       if (!data || data.temp_token || data.requires_2fa || data.requires_captcha ||
@@ -190,6 +195,7 @@ export function createAuth(authRequest, reject) {
     // any admin request or committing a rotated credential to the vault.
     const reply = await get(site.url + '/api/v1/auth/me', { bearer: access })
     if (!current() || transient(reply)) return null
+    if (locked(reply)) return AUTH_LOCKED
     awaitingRole.delete(site)
     if (reply.status !== 200 || reply.data?.code !== 0 || !isAdmin(reply.data.data)) return false
     if (until <= Date.now()) return false

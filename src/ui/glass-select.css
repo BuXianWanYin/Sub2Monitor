@@ -1,0 +1,54 @@
+/* The menu lives inside the current dialog's top layer. */
+button.glass-select {
+  display:flex; justify-content:space-between; gap:7px; width:100%; min-width:0;
+  height:38px; padding:0 11px; border-radius:11px;
+  background:#f5f7fcd9; color:#192943; text-align:left;
+  box-shadow:inset 0 0 0 1px #7389b42b;
+  font-size:14px; font-weight:500;
+}
+button.glass-select:not(:disabled):hover {background:#eef3fd}
+button.glass-select[aria-expanded=true],button.glass-select[aria-expanded=true]:hover {
+  background:#ffffffda; box-shadow:0 0 0 1.5px #6595f6c2,0 2px 8px #3c6cad12
+}
+button.glass-select[aria-expanded=true]:focus-visible {outline:none}
+.glass-select>span,.glass-select-menu [role=option]>span {
+  min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis
+}
+.glass-select>svg {
+  width:16px; height:16px; stroke:#516789; stroke-width:1.65;
+  stroke-linecap:round; stroke-linejoin:round; fill:none; flex:none
+}
+.glass-select[aria-expanded=true]>svg {transform:rotate(180deg); stroke:#3269d6}
+.glass-select-menu {
+  position:absolute; z-index:120; padding:5px; width:152px;
+  color:#15213d; background:#f7faffef;
+  -webkit-backdrop-filter:blur(24px) saturate(115%);
+  backdrop-filter:blur(24px) saturate(115%);
+  box-shadow:inset 0 1px #fff,0 6px 20px #293d6626,0 1px 4px #293d660f;
+  overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  scrollbar-color:#a3b4d383 transparent; border-radius:15px; -webkit-app-region:no-drag
+}
+.glass-select-menu [role=option] {
+  display:flex; align-items:center; justify-content:space-between; gap:7px;
+  padding:0 10px; min-height:35px; font-weight:500; font-size:13.5px;
+  border-radius:10px; cursor:pointer; touch-action:manipulation
+}
+.glass-select-menu [role=option][aria-selected=true] {
+  color:var(--blue,#2164ed);font-weight:650
+}
+.glass-select-menu [aria-selected=true]::after {
+  content:""; width:9px; height:5px; flex:none; margin-right:2px;
+  border-bottom:2px solid currentColor; border-left:2px solid currentColor;
+  transform:translateY(-1px) rotate(-45deg)
+}
+.glass-select-menu .highlighted {background:#dee9ffab}
+@media (hover:hover) {
+  .glass-select-menu [role=option]:hover {background:#e8efffde}
+}
+@media (pointer:coarse) {
+  button.glass-select,.glass-select-menu [role=option] {min-height:44px;font-size:15px}
+}
+@media (forced-colors:active) {
+  button.glass-select,.glass-select-menu {outline:1px solid ButtonText}
+  .glass-select-menu .highlighted {outline:2px solid Highlight}
+}

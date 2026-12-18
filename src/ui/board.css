@@ -1,0 +1,260 @@
+/* Cards remain inside the scrolling station deck. No second page scrollbar. */
+#app #cards.board-compact {
+  display:grid;
+  grid-template-columns:var(--tile-cols, repeat(auto-fit,minmax(min(100%,var(--tile-min,176px)),1fr)));
+  grid-auto-rows:minmax(138px,1fr);
+  gap:var(--gap,6px);
+}
+#app #cards article.board-tile {
+  container-type:inline-size;
+  min-width:0;
+  min-height:0;
+  border-radius:16px;
+  padding:7px 11px;
+}
+.bd-content {
+  display:flex;
+  flex:1;
+  min-height:0;
+  flex-direction:column;
+  font-variant-numeric:tabular-nums;
+}
+.bd-station {
+  display:flex;
+  width:100%;
+  min-width:0;
+  justify-content:flex-start;
+  gap:6px;
+  min-height:25px;
+  overflow:hidden;
+  white-space:nowrap;
+  text-align:left;
+}
+.bd-station i {
+  width:8px;
+  height:8px;
+  flex:none;
+  border-radius:50%;
+  background:var(--color);
+}
+.bd-station b {
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-size:14px;
+  font-weight:680;
+}
+.bd-station small {
+  margin-left:auto;
+  font-size:11px;
+  font-weight:600;
+  flex:none;
+}
+.bd-station::after {
+  content:"";
+  width:5px;
+  height:5px;
+  flex:none;
+  transform:rotate(45deg);
+  border:solid #8190ad;
+  border-width:1.4px 1.4px 0 0;
+  margin-right:3px;
+}
+.bd-good {color:var(--hi,#06875e)}
+.bd-wait {color:#a55908}
+.bd-shortage {color:var(--red,#c93145)}
+.bd-readout {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  width:100%;
+  gap:3px;
+  padding-top:3px;
+}
+.bd-readout>span {min-width:0}
+.bd-readout>span:is(:nth-child(2),:nth-child(3)){display:none}
+.bd-readout>span:last-child {text-align:right}
+.bd-readout small {
+  display:block;
+  color:var(--gray);
+  font-size:11px;
+  margin-bottom:1px;
+}
+.bd-readout strong {
+  display:block;
+  line-height:1.25;
+  font-size:16px;
+  font-weight:680;
+  letter-spacing:-.45px;
+  text-overflow:ellipsis;
+  overflow:hidden;
+  white-space:nowrap;
+}
+.bd-readout>span:last-child strong {font-size:15px}
+.bd-divider, .bd-content em, .board-sheet em {color:#6c7892;font-style:normal;font-weight:500}
+#app #cards .bd-content .plot {
+  margin:3px 1px 1px;
+  min-height:26px;
+}
+#app #cards .bd-content .end,
+#app #cards .board-sheet .end {
+  width:6px;
+  height:6px;
+  border-width:1.6px;
+  box-shadow:none;
+}
+#app #cards .bd-content .plot .hint {font-size:10px}
+.bd-bottom {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  white-space:nowrap;
+}
+.bd-content .bd-count, .bd-content .bd-today {
+  display:inline-flex;
+  border-radius:6px;
+  padding:2px 0;
+  font-size:11.5px;
+  font-weight:600;
+  min-height:24px;
+  gap:3px;
+  min-width:0;
+  flex-shrink:1;
+}
+.bd-count span {
+  color:#9b4d13;
+  background:#fff0da;
+  border-radius:5px;
+  font-size:10px;
+  padding:1px 3px;
+  font-weight:650;
+}
+.bd-529 span {color:#6c32b8;background:#eee5ff}
+.bd-content .bd-count b {font-weight:620}
+.bd-content .bd-today {
+  display:block;
+  color:#304364;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  margin-left:auto;
+  letter-spacing:-.2px;
+}
+.bd-content .bd-count b {overflow:hidden;text-overflow:ellipsis}
+@container (min-width:280px){
+  .bd-readout>span:is(:nth-child(2),:nth-child(3)){display:block}
+  .bd-bottom {gap:12px}
+  .bd-content .bd-count, .bd-content .bd-today {font-size:12.5px}
+  .bd-content .bd-today::before {content:"今日 ";color:var(--gray);font-weight:500}
+}
+@container (max-width:174px){
+  .bd-bottom {gap:4px}
+  .bd-content .bd-count, .bd-content .bd-today {font-size:11px}
+  .bd-count span {font-size:9px;padding:1px 2px}
+  .bd-readout strong,.bd-readout>span:last-child strong {font-size:14px}
+  .bd-station {gap:5px}
+}
+@container (max-width:143px){
+  .bd-content .bd-today {display:none}
+}
+
+/* Sticky cells are opaque so scrolling never bleeds through the labels. */
+#app #cards.board-table-mode {
+  display:block;
+  position:relative;
+  isolation:isolate;
+  overflow:auto;
+  border-radius:17px;
+  background:rgba(255,255,255,.74);
+  box-shadow:inset 0 1px 0 #fffd;
+  scroll-padding-left:136px;
+  scroll-padding-top:40px;
+}
+.board-sheet {
+  width:100%;
+  border-collapse:separate;
+  border-spacing:0;
+  white-space:nowrap;
+  text-align:right;
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.board-sheet th,.board-sheet td {
+  padding:0 12px;
+  border-bottom:1px solid #344a7014;
+  height:46px;
+  font-weight:550;
+}
+.board-sheet tbody tr:last-child>* {border-bottom:0}
+.board-sheet thead th {
+  position:sticky;
+  top:0;
+  z-index:2;
+  height:38px;
+  background:#f1f5fd;
+  color:#526584;
+  font-size:12px;
+  font-weight:600;
+}
+.board-sheet tr>th:first-child {
+  position:sticky;
+  left:0;
+  padding:0 10px;
+  min-width:136px;
+  width:136px;
+  max-width:136px;
+  background:#f9faff;
+  z-index:1;
+  text-align:left;
+  box-shadow:1px 0 0 #293f6314,5px 0 9px -8px #2439704f;
+}
+.board-sheet thead tr>th:first-child {z-index:3;background:#f1f5fd}
+.board-sheet thead button {
+  min-height:32px;
+  width:100%;
+  border-radius:6px;
+  justify-content:flex-end;
+  gap:5px;
+}
+.board-sheet thead th:first-child button {justify-content:flex-start}
+.board-sheet thead svg {fill:#adbad0}
+.board-sheet thead th[aria-sort="ascending"] .bd-up,
+.board-sheet thead th[aria-sort="descending"] .bd-down {fill:var(--blue)}
+.board-sheet thead th:not([aria-sort="none"]):has(button) {color:var(--blue)}
+.board-sheet th:nth-child(4) {text-align:center}
+.board-sheet tbody td:nth-child(2) {font-size:15px}
+.board-sheet .bd-station {width:116px;display:grid;grid-template-columns:9px minmax(0,1fr);grid-template-rows:auto auto;column-gap:6px;row-gap:0}
+.board-sheet .bd-station i {grid-column:1;grid-row:1}
+.board-sheet .bd-station b {grid-column:2;grid-row:1;font-size:13px}
+.board-sheet .bd-station small {grid-column:2;grid-row:2;margin:0;font-size:10.5px;overflow:hidden;text-overflow:ellipsis}
+.board-sheet .bd-station::after {display:none}
+.board-sheet .bd-count {min-width:34px;min-height:24px;padding:0 6px;border-radius:7px}
+.board-sheet .bd-count b {font-weight:600;font-size:12px}
+.board-sheet .bd-429 {color:#9c4e10;background:#fff0da}
+.board-sheet .bd-529 {color:#7034cb;background:#f0e7ff}
+.board-sheet .bd-count:hover {box-shadow:inset 0 0 0 1px currentColor}
+#app #cards .board-sheet .plot {width:130px;height:30px;min-height:0;margin:0;touch-action:auto}
+.board-sheet .plot .pending {font-size:10px;color:var(--gray)}
+.board-sheet .plot .hint {font-size:10.5px}
+.bd-load {display:inline-flex;gap:5px;align-items:center}
+.bd-green {--level:#10b981}
+.bd-gold {--level:#f5ac18}
+.bd-red {--level:#eb3d50}
+.bd-unknown {--level:#dbe1ed}
+.bd-load i {
+  width:11px;
+  height:11px;
+  border-radius:50%;
+  background:conic-gradient(var(--level) var(--load),#dbe1ed 0);
+  mask:radial-gradient(transparent 40%,#000 44%);
+  -webkit-mask:radial-gradient(transparent 40%,#000 44%);
+}
+@media (hover:hover){
+  .board-sheet tbody tr:hover {background:#e9f1fe9e}
+  .board-sheet tbody tr:hover th {background:#eaf2ff}
+}
+@media (max-width:520px){
+  .board-sheet th,.board-sheet td {padding:0 8px}
+  .board-sheet tr>th:first-child {padding:0 8px;min-width:104px;width:104px;max-width:104px}
+  .board-sheet .bd-station {width:88px}
+  #app #cards.board-table-mode {scroll-padding-left:104px}
+}
+

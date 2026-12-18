@@ -9,6 +9,8 @@ const { readOnlyRequest, authRequest, rendererResult, makeVault, makeSessions, i
 
 const { newToast, createIndex } = require('./glass.cjs');
 const { createUpdater } = require('./updates.cjs');
+const { createWidget } = require('./widget.cjs');
+const { createMainLayout } = require('./main-layout.cjs');
 const demo = process.argv.includes('--demo');
 const smoke = process.argv.includes('--smoke-test');
 const comparing = process.argv.includes('--compare-local') && !demo && !smoke && !app.isPackaged;
@@ -26,12 +28,13 @@ const indexFile = path.join(dist, 'index.html');
 const indexUrl = pathToFileURL(indexFile).href;
 const iconFile = path.join(dist, 'icon.png');
 const partition = smoke || demo ? 'sub2monitor-local' : 'persist:sub2monitor-dashboard';
-let toast;
+let toast, widget, mainLayout;
 const noticeIndex = createIndex();
 const copies = require('./account-copy.cjs').accountCopies(clipboard);
 const updater = createUpdater(app.getVersion(),globalThis.fetch,url=>shell.openExternal(url));
 const channel = 'monitor:invoke';
-const operations = new Set(['list', 'poll', 'alerts', 'test', 'save', 'remove', 'toggle', 'move', 'login', 'verify2fa', 'cancelLogin', 'logout']);
+const wire = require('../core/frame-delta.mjs').desktopFrames();
+const operations = new Set(['list', 'poll', 'supplements', 'alerts', 'setCostRule', 'test', 'save', 'remove', 'toggle', 'move', 'login', 'verify2fa', 'cancelLogin', 'logout']);
 let win, tray;
 let quitting = false;
 let smokeDone = false;
@@ -74,6 +77,8 @@ function control(action) {
     case 'close': if (tray) win.hide(); else setImmediate(end); break;
     case 'quit': setImmediate(end); break;
     case 'isPinned': break;
+    case 'wide': return mainLayout.toggle();
+    case 'isWide': return mainLayout.isWide();
     default: throw new Error('Unknown window action');
   }
   return win.isAlwaysOnTop();
@@ -88,6 +93,7 @@ function createTray() {
   tray.on('double-click', show);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开监控', click: show },
+    { label: '显示 / 隐藏桌面挂件', click: () => { widget.toggle().catch(show); } },
     { type: 'separator' },
     { label: '退出', click: end },
   ]));
@@ -119,6 +125,7 @@ async function createBridge() {
   ipcMain.handle(channel, async (event, op, payload) => {
     if (!isTrusted(event, win, indexUrl)) return { ok: false };
     try {
+      if (op === 'widget') return {ok:true, value:smoke ? widget.status() : await widget.invoke(payload)};
       if (op === 'window') return { ok: true, value: control(payload?.action) };
       if (op === 'copyAlert') {
         if (smoke) return {ok:true,value:false};
@@ -136,19 +143,26 @@ async function createBridge() {
       if ((op === 'update' || op === 'release') && !smoke) return {ok:true,value:await updater(op,payload)};
       if (demo || !operations.has(op)) return { ok: false, error: '当前模式不支持该操作。' };
       // Only an existing local site ID can be selected; credentials, origin,
-      // pagination, range and status filters are never renderer parameters.
+      // pagination and range are fixed; status codes must be from our allowlist.
       if (op === 'alerts') {
         if (typeof payload?.id !== 'string') return { ok: false };
+        const codes = require('../core/codes.mjs').codeList(payload.selectedCodes);
         payload = { id: payload.id };
+        payload.selectedCodes = codes;
+      }
+      if(op==='supplements'){
+        if(typeof payload?.id!=='string'||!Number.isSafeInteger(payload.supplementId)||payload.supplementId<=0)return {ok:false};
+        payload = {id:payload.id,supplementId:payload.supplementId};
       }
       const value = rendererResult(op, await service(op, payload || {}));
-      copies.observe(op,payload || {},value);
-      noticeIndex.update(op,payload || {},value);
+      if(op==='supplements'&&!value)return {ok:true,value:wire(op,payload,null)};
+      copies.observe(op==='supplements'?'poll':op,payload || {},value);
+      noticeIndex.update(op==='supplements'?'poll':op,payload || {},value);
       if (['logout','remove','save','toggle'].includes(op)||value?.authFailed) toast.close();
       if (record && op !== 'alerts') {
         try { record(op, payload, value); } catch { /* Diagnostics never disrupt monitoring. */ }
       }
-      return {ok:true,value};
+      return {ok:true,value:wire(op,payload,value)};
     } catch (e) {
       const message = ServiceError && e instanceof ServiceError ? e.message : '操作失败。请检查系统安全存储和站点设置。';
       return { ok: false, error: message };
@@ -157,12 +171,9 @@ async function createBridge() {
 }
 
 function windowOptions() {
-  const area = screen.getPrimaryDisplay().workArea;
-  const width = Math.min(480, Math.max(380, area.width - 24));
-  const height = Math.min(980, Math.max(480, area.height - 32));
   const acrylic = windows && Number(os.release().split('.')[2]) >= 22621;
   return {
-    width, height, minWidth: 380, minHeight: 480,
+    ...mainLayout.options(),
     title: 'Sub2Monitor', frame: false, autoHideMenuBar: true, show: false,
     icon: iconFile, skipTaskbar: smoke, roundedCorners: true,
     backgroundColor: (mac || acrylic) ? '#00000000' : '#f0f1f7',
@@ -219,6 +230,7 @@ async function smokeWindow() {
   })()`;
   const mainReady = await win.webContents.executeJavaScript(check);
   if(!mainReady){finishSmoke(false,'main-not-ready');return}
+  if(!await widget.check()){finishSmoke(false,'widget-not-ready');return}
   const state=await toast.check();
   finishSmoke(state==='ready',state);
 }
@@ -229,9 +241,36 @@ async function start() {
   if (!mac) Menu.setApplicationMenu(null);
   toast = newToast({BrowserWindow, screen, ipcMain, clipboard, partition, dist, smoke, source:path.join(canonicalRoot,'src','desktop'),
     open(){show();if(win&&!win.isDestroyed())win.webContents.send('glass:open-feed')}});
+  widget = createWidget({BrowserWindow, screen, ipcMain, partition, dist, smoke,
+    source:path.join(canonicalRoot,'src','desktop'),folder:app.getPath('userData'),showMain:show,
+    requestFrame(){
+      if(!win||win.isDestroyed()||smoke)return;
+      win.webContents.send('widget:request-frame');
+    },
+    dashboardBounds:()=>win&&!win.isDestroyed()&&win.isVisible()?win.getBounds():null,
+    openSettings(){if(win&&!win.isDestroyed()&&!smoke)win.webContents.send('widget:settings')},
+    changed(state) { if(win&&!win.isDestroyed()&&!smoke)win.webContents.send('widget:status',state); }});
   await createBridge();
   restrictSession();
+  mainLayout = createMainLayout({screen, folder:app.getPath('userData'), disabled:demo || smoke});
   win = new BrowserWindow(windowOptions());
+  mainLayout.attach(win);
+  // Tell the renderer to skip dashboard painting, never telemetry or notices.
+  // document.hidden alone is unreliable with backgroundThrottling disabled.
+  if (!smoke) {
+    let lastVisible;
+    const visibility = (value) => {
+      if (quitting || win.isDestroyed() || value === lastVisible) return;
+      lastVisible = value;
+      win.webContents.send('dashboard:visible', value);
+    };
+    for (const event of ['hide','minimize']) win.on(event, () => visibility(false));
+    for (const event of ['show','restore']) win.on(event, () => visibility(true));
+    win.webContents.on('did-finish-load', () => {
+      lastVisible = undefined;
+      visibility(win.isVisible() && !win.isMinimized());
+    });
+  }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.on('will-attach-webview', e => e.preventDefault());
@@ -253,9 +292,11 @@ if (!smoke && !app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', show);
   app.on('activate', show);
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; widget?.dispose(); });
   app.on('window-all-closed', end);
   app.on('will-quit', () => {
+    mainLayout?.dispose();
+    widget?.dispose();
     toast?.dispose();
     tray?.destroy();
     ipcMain.removeHandler(channel);

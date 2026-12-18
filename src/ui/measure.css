@@ -1,0 +1,47 @@
+/* Reserve the scrollbar inside the existing 7px outside gutter. With overlay
+   scrollbars, no space is subtracted. Content width is stable in both cases. */
+#app.prismatic #cards:is(.board-prism,.board-prism-compact){
+ scrollbar-width:auto;scrollbar-color:auto;
+ --spare:calc(7px - var(--cards-gutter,0px));
+ padding-right:max(0px,var(--spare));margin-right:min(0px,var(--spare))
+}
+#app.prismatic.right-pane #cards:is(.board-prism,.board-prism-compact){
+ padding-right:0;margin-right:calc(0px - min(6px,var(--cards-gutter,0px)))
+}
+#app.prismatic #cards::-webkit-scrollbar{width:6px}
+#app.prismatic #cards::-webkit-scrollbar-thumb{background:#96a5bb9c;border:1px solid transparent;background-clip:padding-box;border-radius:8px}
+#app.prismatic #cards::-webkit-scrollbar-thumb:hover{background-color:#6e86a9}
+#app.prismatic #cards::-webkit-scrollbar-track{background:transparent}
+#app.prismatic #events .copy.copied{background:#daf6ed;color:#007856}
+#app.prismatic #events .copy.copy-error{background:#ffe6ea;color:#ad243e}
+#app.prismatic #cards .pr-plot .hint{
+  white-space:nowrap;width:max-content;pointer-events:none;max-width:calc(100vw - 12px);
+  font-variant-numeric:tabular-nums;inset:auto;top:0;margin:0;border:0;padding:4px 7px;
+  color:#fff;background:#132740f5;line-height:1.4;
+}
+#app.prismatic #cards .pr-plot .hint:popover-open{
+  position:fixed;inset:auto;transform:none;overflow:visible;
+  box-shadow:0 3px 8px #14243d22;
+}
+#app.prismatic #cards .pr-plot .hint:popover-open::after{
+  content:"";position:absolute;left:var(--pointer);bottom:-4px;
+  border:4px solid transparent;border-top-color:#132740f5;border-bottom:0;transform:translateX(-50%);
+}
+#app.prismatic #cards .pr-plot .bar{top:0;bottom:0}
+#app.prismatic #cards .pr-plot{overflow:visible}
+#app.prismatic .pr-plot:hover{z-index:3}
+#app.prismatic.right-pane #cards.board-prism-compact article.pr-card[data-compact=true]{padding-block:11px}
+#app.prismatic #feedGrip:focus-visible{outline-offset:0}
+#app.prismatic #alerts:not(.folded,.short){max-height:none}
+
+
+#billStamp{font:inherit;font-size:12px;color:inherit;white-space:nowrap;padding:4px 6px;font-variant-numeric:tabular-nums}
+#billStamp.wait{color:#925109}
+#billStamp:hover{background:#dde7f6ab}
+#app footer #stamp{min-width:0}
+@media(max-width:425px){
+ #app footer,#app.prismatic footer{padding-inline:10px;gap:3px}
+ #app #billStamp,#app #stamp,#app #refresh{font-size:11px}
+ #app #billStamp{padding-inline:3px}
+}
+@media(max-width:355px){#refresh svg{display:none}}

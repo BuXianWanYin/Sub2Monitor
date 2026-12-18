@@ -1,16 +1,16 @@
+import {readBudget,requestFailure} from '../core/transport-budget.mjs'
+import {groupSummaryPath,ruleFields} from '../core/group-cost.mjs'
+import {validErrorRoute} from '../core/codes.mjs'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage'
 import { createService } from '../core/service.mjs'
 
 const vault = 'app.sub2monitor.mobile.profile.v1'
 const overview = '/api/v1/admin/ops/dashboard/overview'
-// Exact route only. Passing a complete URL (no params object) preserves the
-// literal comma and parameter order on both Capacitor native HTTP adapters.
-const alertsPath = '/api/v1/admin/ops/upstream-errors?page=1&page_size=50&time_range=1h&status_codes=429,529&sort_by=created_at&sort_order=desc&view=all'
 const allowedPaths = new Set([
   '/api/v1/admin/ops/user-concurrency',
   '/api/v1/admin/ops/account-availability',
-  overview,
+  overview,groupSummaryPath,
   '/api/v1/admin/dashboard/stats',
 ])
 const identity = '/api/v1/auth/me'
@@ -20,7 +20,7 @@ const secondFactor = login + '/2fa'
 const scopedKey = /^adm_sc_[A-Za-z0-9._~-]{8,505}$/
 const isRecord = x => !!x && typeof x === 'object' && !Array.isArray(x)
 const printable = token => typeof token === 'string' && token.length <= 8192 && /^[A-Za-z0-9._~+/-]+={0,2}$/.test(token)
-const storageFields = new Set(['id', 'name', 'url', 'color', 'per', 'interval', 'enabled', 'authMode', 'remember', 'key'])
+const storageFields = new Set(['id', 'name', 'url', 'color', 'per', 'interval', 'enabled', 'authMode', 'remember', 'key', 'group', 'starred','billingGroup','billingFactor'])
 
 // Guard the vault independently of the service: never write ephemeral login state.
 function storedProfile(profile) {
@@ -30,10 +30,15 @@ function storedProfile(profile) {
         Object.values(site).some(x => !['string', 'number', 'boolean', 'undefined'].includes(typeof x)))
       throw new Error()
     if (site.remember !== undefined && typeof site.remember !== 'boolean') throw new Error()
+    if (site.group !== undefined && (typeof site.group !== 'string' || site.group.length > 24 ||
+       /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069<>@]|adm_sc_|^sk[-_]|^bearer\b/i.test(site.group))) throw new Error()
+    if (site.starred !== undefined && typeof site.starred !== 'boolean') throw new Error()
     if (site.authMode === 'admin') {
       if (site.key) throw new Error()
       const { id, name, url, color, per, interval, enabled, authMode } = site
-      return { id, name, url, color, per, interval, enabled, authMode,
+      return { id, name, url, color, per, interval, enabled, authMode,...ruleFields(site),
+        ...(site.group !== undefined ? { group: site.group } : {}),
+        ...(site.starred !== undefined ? { starred: site.starred } : {}),
         ...(site.remember !== undefined ? { remember: site.remember } : {}) }
     }
     if ((site.authMode !== undefined && site.authMode !== 'key') ||
@@ -140,11 +145,12 @@ async function send(url, payload, isLogin) {
     const target = new URL(url)
     if (target.protocol !== 'https:' || target.username || target.password || target.hash ||
         target.href !== url) throw new Error()
+    const budget=readBudget(target,8500,isLogin?'POST':'GET')
     const options = {
       url: target.href,
       headers: { Accept: 'application/json', 'Cache-Control': 'no-store' },
-      connectTimeout: 8500,
-      readTimeout: 8500,
+      connectTimeout: budget,
+      readTimeout: budget,
       disableRedirects: true,
       responseType: 'json',
     }
@@ -156,7 +162,7 @@ async function send(url, payload, isLogin) {
       options.headers['Content-Type'] = 'application/json'
       response = await CapacitorHttp.post(options)
     } else {
-      const isAlertList = target.href === target.origin + alertsPath
+      const isAlertList = validErrorRoute(target.pathname+target.search) && target.href===target.origin+target.pathname+target.search
       const isIdentity = target.href === target.origin + identity && isRecord(payload)
       if (!isAlertList && !isIdentity && (!allowedPaths.has(target.pathname) ||
           (target.pathname !== overview && target.search) ||
@@ -177,9 +183,8 @@ async function send(url, payload, isLogin) {
     }
     if (!isRecord(json) && success) throw new Error()
     return { status, data: isRecord(json) ? json : null }
-  } catch {
-    // Native errors may contain a URL, headers or request body.
-    throw new Error('站点连接失败或响应格式不正确。')
+  } catch (cause) {
+    throw requestFailure(cause)
   }
 }
 

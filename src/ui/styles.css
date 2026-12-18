@@ -107,7 +107,7 @@ input::placeholder{color:#8190a5;font-size:13px}
 .option+.option{border-top:1px solid #334e8f10}
 .option svg{color:#536a95}
 .notice{margin:11px 3px 0;font-size:12px}
-#snack{position:fixed;max-width:90vw;white-space:pre-line;bottom:56px;left:50%;transform:translateX(-50%);background:#172c4df0;border-radius:13px;color:#fff;padding:11px 16px;display:none;z-index:99;font-size:13px;box-shadow:0 4px 16px #203f6420}
+#snack{pointer-events:none;position:fixed;max-width:90vw;white-space:pre-line;bottom:56px;left:50%;transform:translateX(-50%);background:#172c4df0;border-radius:13px;color:#fff;padding:11px 16px;display:none;z-index:99;font-size:13px;box-shadow:0 4px 16px #203f6420}
 #snack.show{display:block}
 @media(max-width:450px){
  :root{--pad:13px;--radius:17px}

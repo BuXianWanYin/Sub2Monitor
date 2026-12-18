@@ -1,0 +1,200 @@
+/* Prism and compact only. No extra outer frame or continuously blurred layer. */
+#app.prismatic{
+  --gap:6px;
+  --shell-inset:7px;
+  --content-edge:22px;
+  --inside:calc(var(--content-edge) - var(--shell-inset));
+  background:radial-gradient(ellipse at 95% 0%,#cbdfeeb5,transparent 60%),
+             radial-gradient(ellipse at 15% 62%,#e5deef9c,transparent 45%),#e7ebf2f5;
+  border:none
+}
+body.desktop #app.prismatic{border-radius:19px}
+
+/* The same visual rails for the primary header, station titles, alarm log and
+   status line. Match card padding at container breakpoints without moving the
+   cards or their scrollbar. */
+@media(min-width:694px){#app.prismatic{--content-edge:27px}}
+@media(max-width:507px){#app.prismatic{--content-edge:19px}}
+@media(max-width:363px){#app.prismatic{--content-edge:15px}}
+#app.prismatic #title{padding-inline:var(--content-edge) calc(var(--content-edge) - 6px)}
+#app.prismatic #primaryStats{padding-inline:var(--content-edge)}
+#app.prismatic .tide-row{padding-left:calc(var(--content-edge) - 6px)}
+#app.prismatic #billing{margin-inline:var(--content-edge);grid-template-columns:1.18fr 1.25fr .96fr .89fr;gap:10px}
+@media(max-width:507px){#app.prismatic #billing{gap:6px}}
+@media(max-width:459px){
+  #app.prismatic #billing{grid-template-columns:1fr 1fr}
+  #app.prismatic #billing b{font-size:14px}
+}
+@media(max-width:374px){
+  #app.prismatic #title{padding-inline:10px 5px}
+  #app.prismatic #tools .ico{width:22px}
+}
+@media(max-width:340px){
+  #app.prismatic #title{padding-inline:6px 3px;gap:2px}
+  #app.prismatic #tools{gap:0}
+  #app.prismatic #title h1{font-size:12px}
+}
+
+#app.prismatic #strip{
+  color:#10213a;min-height:50px;padding:6px var(--content-edge);gap:10px
+}
+#app.prismatic #strip #views{
+  padding:5px 0;font-size:17px;letter-spacing:-.3px;font-weight:700
+}
+#app.prismatic #strip #views.selected{font-size:13px;padding:5px 0}
+#app.prismatic #strip #manage{
+  gap:5px;padding:6px 0;font-size:12px;color:#37465c;font-weight:600
+}
+#app.prismatic #strip #manage svg{width:16px;height:16px}
+#app.prismatic #strip #demo:empty{display:none}
+#app.prismatic #ranges{
+  background:#f8fbffab;gap:1px;padding:3px;border-radius:10px;
+  box-shadow:0 0 0 1px #becdd761;border:none
+}
+#app.prismatic #ranges button{
+  color:#152940;font-size:12px;font-weight:550;min-width:52px;
+  min-height:24px;line-height:1.35;padding:3px 6px;border-radius:7px
+}
+#app.prismatic #ranges button[aria-pressed=true]{
+  color:white;background:#0b233b;box-shadow:0 2px 4px #0a264333
+}
+#app.prismatic #strip #period{
+  padding:5px 7px;background:#f8fbffab;box-shadow:0 0 0 1px #becdd761;
+  border-radius:9px;font-size:12px
+}
+@media(max-width:520px){
+  #app.prismatic #strip{gap:7px}
+  #app.prismatic #strip #views.selected{font-size:12px}
+}
+@media(max-width:460px){
+  #app.prismatic #strip{gap:5px}
+  #app.prismatic #strip #views{font-size:15px}
+  #app.prismatic #strip #views.selected{font-size:11px}
+  #app.prismatic #strip #manage{gap:3px}
+  #app.prismatic #strip #ranges button{min-width:47px;padding-inline:4px}
+}
+@media(max-width:395px){
+  #app.prismatic #strip #views{font-size:14px}
+  #app.prismatic #strip #period{font-size:11.5px;padding-inline:4px;gap:2px}
+  #app.prismatic #strip:has(.badge) #manage svg{display:none}
+  #app.prismatic #strip:has(.badge) #views.selected{max-width:81px;display:block;overflow:hidden;text-overflow:ellipsis}
+  #app.prismatic #strip .badge{font-size:10px;padding-inline:3px}
+}
+@media(max-height:600px){
+  #app.prismatic #strip{min-height:40px;padding-block:3px}
+}
+
+/* Keep the full 16px drag target without making the visual gap wider. */
+#app.prismatic #feedGrip{
+  height:16px;margin:-5px var(--shell-inset);z-index:2
+}
+#app.prismatic #feedGrip::before{
+  width:34px;height:3px;border-radius:4px;background:#7a879d70
+}
+#app.prismatic #feedGrip:is(:focus-visible,:hover)::before{
+  background:#4f7099;box-shadow:0 0 0 2px #fff9
+}
+#app.prismatic #alerts{
+  border:none;border-radius:19px;
+  background:linear-gradient(122deg,#ffffffec,#ffffffc2 54%,#ffffffdf);
+  box-shadow:0 2px 4px #374e7010,inset 0 1px 1px white;
+  margin:0 var(--shell-inset);padding:0 var(--inside) 5px
+}
+#app.prismatic #alerts:is(.short,.folded){margin-top:var(--gap);padding-bottom:0;height:44px}
+#app.prismatic #alerts.short:not(.folded){margin-top:0}
+#app.prismatic.right-pane #alerts{
+  height:auto;max-height:none;min-height:0;padding-inline:10px;
+  margin:0 var(--shell-inset) 0 0
+}
+#app.prismatic .feedbar{height:46px;gap:5px;flex-wrap:nowrap}
+#app.prismatic #feedInfo{width:20px;height:28px;flex:none}
+#app.prismatic #feedInfo svg{width:18px;height:18px}
+#app.prismatic #feedToggle{gap:6px;padding:5px 0}
+#app.prismatic #feedToggle b{font-size:15px}
+#app.prismatic #foldFeed svg{width:14px}
+#app.prismatic #feedCounts{display:none}
+#app.prismatic #alerts:is(.folded,.short) #feedCounts{display:flex;margin-left:auto}
+#app.prismatic #alerts:is(.folded,.short) .feedbar{height:44px}
+#app.prismatic #alerts:is(.folded,.short) .filters{display:none}
+#app.prismatic .filters{width:auto;gap:6px;justify-content:flex-end}
+#app.prismatic .filters button{
+  font-size:12px;color:#24324b;font-weight:550;
+  padding:4px 6px;border-radius:7px;min-height:26px
+}
+#app.prismatic .filters button.on{background:#e4ebf6}
+#app.prismatic .filters #logSite{
+  max-width:100px;gap:5px;background:#ffffffb0;border:1px solid #d8e1f1;
+  padding:4px 8px;margin-right:4px
+}
+#app.prismatic .filters button:hover,#app.prismatic .filters #logSite:hover{background:#dfeaff}
+#app.prismatic #logNote{margin:0 0 4px}
+#app.prismatic #events{
+  border-top:1px solid #253d5912;
+  margin-right:calc(0px - min(10px,var(--events-gutter,0px)));overflow-x:hidden;
+  scrollbar-width:thin;scrollbar-color:#aab9d08f transparent
+}
+#app.prismatic .event{
+  display:grid;grid-template-columns:58px clamp(53px,11cqw,86px) 43px minmax(0,1fr) 25px;
+  align-items:center;height:37px;gap:clamp(7px,1.9cqw,16px);padding:0;
+  font-size:13px;color:#55647a;border-bottom:1px solid #253d5912
+}
+#app.prismatic .event:last-child{border:none}
+#app.prismatic .event:hover{background:#f2f6fba6}
+#app.prismatic .event time{padding:0;border:0;font-size:13px;color:#55647a}
+#app.prismatic .event .source{
+  font-size:13px;font-weight:600;min-width:0;max-width:none;
+  padding:0;border-radius:0;color:#3f5069
+}
+#app.prismatic .event .source:before{
+  width:7px;height:7px;vertical-align:1px;margin-right:6px
+}
+#app.prismatic .event .tag{
+  padding:0 2px;font-size:13px;font-weight:650;line-height:22px;border-radius:6px
+}
+#app.prismatic .event .c429{background:#fff1dc;color:#ac5008}
+#app.prismatic .event .c529{background:#ffe8ee;color:#cd3153}
+#app.prismatic .event .log-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);align-items:center;gap:6px}
+#app.prismatic .event .log-main:has(>small){grid-template-columns:minmax(0,1fr) auto}
+#app.prismatic .event .log-main b{font-weight:600;font-size:13px;color:#14263e}
+#app.prismatic .event .account-detail{
+  display:block;text-align:right;min-width:0;font-size:13px;max-width:100%;color:#55647a
+}
+#app.prismatic .event .account-detail:hover{color:#1355b7}
+#app.prismatic .event .copy{grid-column:5;min-width:0;min-height:26px;padding:0 2px;color:#23334b}
+#app.prismatic .event .copy svg{width:15px;height:15px}
+#app.prismatic footer{
+  margin-top:var(--gap);min-height:36px;gap:8px;background:#ffffff6b;
+  box-shadow:none;padding:0 calc(var(--content-edge) - 6px) 0 var(--content-edge);color:#4a5b74;font-size:12px
+}
+#app.prismatic #refresh{font-size:12px;gap:6px}
+#app.prismatic #refresh svg{height:15px;width:15px}
+#app.prismatic #stamp:before{height:7px;width:7px;vertical-align:1px;box-shadow:none}
+#app.prismatic #stamp.ready:before{background:#01bf76}
+
+/* Respond to the actual feed width, including when docked on the right. */
+@container(max-width:435px){
+  #app.prismatic .feedbar{flex-wrap:wrap;height:72px;align-content:center;gap:3px}
+  #app.prismatic #feedCounts{display:flex;margin-left:auto;font-size:11px}
+  #app.prismatic #feedCounts .period{display:none}
+  #app.prismatic .filters{width:100%;gap:3px}
+  #app.prismatic .filters #logSite{margin-right:auto;max-width:clamp(70px,29cqw,105px)}
+  #app.prismatic .filters button{padding:3px 6px;font-size:11.5px}
+  #app.prismatic .event{grid-template-columns:49px 45px 36px minmax(0,1fr) 22px;height:43px;gap:5px}
+  #app.prismatic .event time{font-size:11.5px}
+  #app.prismatic .event .source{font-size:12px}
+  #app.prismatic .event .tag{padding-inline:5px;font-size:12px}
+  #app.prismatic .event .log-main{display:flex;flex-direction:column;align-items:flex-start;gap:0}
+  #app.prismatic .event .log-main b,
+  #app.prismatic .event .account-detail{font-size:12px;text-align:left;max-width:100%}
+}
+@container(max-width:315px){
+  #app.prismatic .filters button{padding-inline:4px;font-size:11px}
+  #app.prismatic .filters #logSite{max-width:82px;padding-inline:5px}
+  #app.prismatic .event{grid-template-columns:48px 37px 34px minmax(0,1fr) 20px;gap:4px}
+  #app.prismatic .event .tag{min-width:28px}
+  #app.prismatic .event .source{max-width:37px}
+}
+@media(pointer:coarse){
+  #app.prismatic #strip button{min-height:33px}
+  #app.prismatic .filters button{min-height:30px}
+}

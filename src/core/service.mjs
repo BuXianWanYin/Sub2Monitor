@@ -1,5 +1,7 @@
-import { createAlerts, timestamp } from './alerts.mjs'
-import { createAuth } from './auth.mjs'
+import {groupPricing,validRate,ruleFields,validateBillingDay,billingDay} from './group-cost.mjs'
+import {countPath,defaults,pairOf,codeList,readTotal} from './codes.mjs'
+import { createAlerts, timestamp, RESTORE_PENDING, RESTORE_LOCKED } from './alerts.mjs'
+import { createAuth, AUTH_LOCKED } from './auth.mjs'
 
 // Platform adapters own the encrypted store and transport. This module never
 // passes a key, URL query, remote error string or individual record to the UI.
@@ -15,7 +17,7 @@ const keyPattern = /^adm_sc_[A-Za-z0-9._~-]{8,505}$/
 const siteKey = site => {
   // Explicit allowlist: don't export private fields if the schema later grows.
   const { id, name, url, color, per, interval, enabled } = site
-  return { id, name, url, color, per, interval, enabled }
+  return { id, name, url, color, per, interval, enabled, ...siteTags(site), ...ruleFields(site) }
 }
 
 function origin(raw) {
@@ -32,6 +34,25 @@ function origin(raw) {
 function newId() {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16))
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Local presentation metadata only. Omitting either property is a partial
+// update; an explicit empty group or false star clears the corresponding value.
+function siteTags(input, previous) {
+  const group = input.group === undefined ? previous?.group : input.group
+  const starred = input.starred === undefined ? previous?.starred : input.starred
+  const tags = {}
+  if (group !== undefined) {
+    if (typeof group !== 'string' || group.trim().length > 24 ||
+        /[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069<>@]|adm_sc_|^sk[-_]|^bearer\b/i.test(group.trim()))
+      reject('分组名最多 24 个字符，请勿包含账号或密钥。')
+    tags.group = group.trim()
+  }
+  if (starred !== undefined) {
+    if (typeof starred !== 'boolean') reject('收藏状态无效。')
+    tags.starred = starred
+  }
+  return tags
 }
 
 function siteFrom(input, previous, testing = false) {
@@ -59,7 +80,7 @@ function siteFrom(input, previous, testing = false) {
   if (typeof enabled !== 'boolean') reject('监听状态无效。')
   const remember = authMode === 'admin' && (input.remember === true ||
     (input.remember === undefined && previous?.remember && previous.url === url))
-  return { ...(remember ? { remember: true } : {}), id: previous?.id ?? newId(), name, url, authMode, ...(authMode === 'key' ? { key } : {}), color, per: Number(per), interval: Number(interval), enabled }
+  return { ...(previous?.url===url?ruleFields(previous):{}), ...siteTags(input, previous), ...(remember ? { remember: true } : {}), id: previous?.id ?? newId(), name, url, authMode, ...(authMode === 'key' ? { key } : {}), color, per: Number(per), interval: Number(interval), enabled }
 }
 
 function decode(data) {
@@ -69,7 +90,7 @@ function decode(data) {
   return data.sites.map(row => {
     if (!object(row) || typeof row.id !== 'string' || !/^[0-9a-f]{32}$/.test(row.id)
         || ids.has(row.id) || !row.url || (row.authMode !== 'admin' && !row.key)) throw Error()
-    const site = siteFrom(row, { id: row.id, url: row.url, key: row.key })
+    const site = siteFrom(row, { id: row.id, url: row.url, key: row.key,...ruleFields(row) })
     if (urls.has(site.url)) throw Error()
     ids.add(site.id)
     urls.add(site.url)
@@ -127,7 +148,25 @@ function expired(minutes) {
   return { ...blankFrame(minutes), authFailed: true, issues: ['管理员未登录或登录已失效，请手动重新登录。'] }
 }
 
-async function readFrame(site, minutes, request, cooldowns) {
+// Guard both the report's server timestamp and local fetch time. Never
+// combine yesterday's daily costs or counters with a new-day sample.
+function currentBill(frame) {
+  const now = Date.now()
+  const sameDay = validateBillingDay(frame,now) &&
+      (!frame.billingAt || validateBillingDay({at:frame.billingAt,statsAt:frame.billingStatsAt},now))
+  // A cached group quote may expire after pricing but before other counters
+  // complete or a renderer asks for its supplement. Check at delivery too.
+  // Ordinary dashboard timestamps are report times, not this cache's age.
+  const expiredGroup = frame.groupToday != null &&
+      (!Number.isFinite(frame.billingAt) || frame.billingAt>now || now-frame.billingAt>=120000)
+  if (sameDay && !expiredGroup) return frame
+  const issues=frame.issues.map(message=>message.split('显示上次账单')[0])
+  return { ...frame, today:null, total:null, tokens:sameDay?frame.tokens:null, rawToday:null, rawTotal:null,
+    groupToday:null, groupTotal:null, billingStatsAt:null, billingAt:null,
+    issues:[...issues,sameDay?'旧账单已过期，等待分组汇总。':'账单跨日，等待新报表。'] }
+}
+
+async function readFrame(site, minutes, request, cooldowns, onFrame, poll) {
   const f = blankFrame(minutes)
   const at = f.at
   const notes = new Set()
@@ -166,13 +205,12 @@ async function readFrame(site, minutes, request, cooldowns) {
     f.issues = [...notes]
     return f
   }
-  const [accounts, stats, quality, range] = await Promise.all([
-    get('ops/account-availability', '可用账号'), get('dashboard/stats', '仪表盘'),
-    get(overviewPath(5, at), '运维指标'),
-    minutes === 5 ? null : get(overviewPath(minutes, at), '范围统计')
-  ])
+  const accountJob = get('ops/account-availability', '可用账号')
+  const statsJob = get('dashboard/stats', '仪表盘')
+  const qualityJob = get(overviewPath(5, at), '运维指标')
+  const rangeJob = minutes === 5 ? null : get(overviewPath(minutes, at), '范围统计')
+  const [accounts, quality] = await Promise.all([accountJob, qualityJob])
   f.sampleAt = timestamp(users?.timestamp)
-  f.statsAt = timestamp(stats?.stats_updated_at)
   f.systemAt = timestamp(quality?.system_metrics?.created_at)
   if (users?.enabled === true) f.users = sumMap(users.user, u => count(u.current_in_use))
   if (accounts?.enabled === true) f.available = availability(accounts)
@@ -180,16 +218,6 @@ async function readFrame(site, minutes, request, cooldowns) {
   if ((users && users.enabled !== false && f.users == null) ||
       (accounts && accounts.enabled !== false && f.available == null))
     notes.add('实时统计字段不完整')
-  if (stats?.stats_stale === true) notes.add('仪表盘统计已过期')
-  else if (stats) {
-    f.rpm = value(stats.rpm)
-    f.tpm = value(stats.tpm)
-    f.today = value(stats.today_actual_cost)
-    f.total = value(stats.total_actual_cost)
-    f.tokens = count(stats.today_tokens)
-    if ([f.rpm, f.tpm, f.today, f.total, f.tokens].includes(null))
-      notes.add('仪表盘部分字段暂缺')
-  }
   if (quality) {
     const ratio = value(quality.sla, 1)
     if (quality.request_count_sla !== 0 && ratio !== null) f.sla = +((ratio * 100).toFixed(6))
@@ -197,15 +225,36 @@ async function readFrame(site, minutes, request, cooldowns) {
     f.cpu = value(quality.system_metrics?.cpu_usage_percent, 100)
     f.ram = value(quality.system_metrics?.memory_usage_percent, 100)
   }
-  const errors = minutes === 5 ? quality : range
-  if (errors) {
-    f.e429 = count(errors.upstream_429_count)
-    f.e529 = count(errors.upstream_529_count)
-    if (f.e429 == null || f.e529 == null) notes.add('站点未提供上游错误计数')
+  function applyErrors(frame, errors) {
+    if (!errors) return
+    frame.e429 = count(errors.upstream_429_count)
+    frame.e529 = count(errors.upstream_529_count)
+    if (frame.e429 == null || frame.e529 == null) notes.add('站点未提供上游错误计数')
   }
-  f.authFailed = codes.includes(401) || codes.every(code => code === 403)
+  if (minutes === 5) applyErrors(f, quality)
   f.issues = [...notes]
-  return f
+  f.authFailed = codes.includes(401)
+
+  async function complete() {
+    const [stats, range] = await Promise.all([statsJob, rangeJob])
+    const out = { ...f, statsAt:timestamp(stats?.stats_updated_at) }
+    if (stats?.stats_stale === true) notes.add('仪表盘统计已过期')
+    else if (stats) {
+      out.rpm = value(stats.rpm)
+      out.tpm = value(stats.tpm)
+      out.today = value(stats.today_actual_cost)
+      out.total = value(stats.total_actual_cost)
+      out.tokens = count(stats.today_tokens)
+      if ([out.rpm,out.tpm,out.today,out.total,out.tokens].includes(null)) notes.add('仪表盘部分字段暂缺')
+      if (poll && !site.billingGroup && out.today != null && out.total != null)
+        out.billingAt = out.statsAt ?? Date.now()
+    }
+    if (minutes !== 5) applyErrors(out,range)
+    out.authFailed = codes.includes(401) || codes.every(code => code === 403)
+    out.issues = [...notes]
+    return currentBill(out)
+  }
+  return onFrame(f, complete())
 }
 
 export function createService({ load, save, request, authRequest, sessions }) {
@@ -237,21 +286,36 @@ export function createService({ load, save, request, authRequest, sessions }) {
     sites = next
     try { await sessions.remove(site.id) } finally { await write(next) }
   }
-  auth.unauthorized = (site, entry) => {
+  const renewedAt = new WeakMap()
+  auth.unauthorized = (site, entry, response) => {
     const current = auth.lookup(site.id, site.url) === entry
+    // A rejected access token is never reused. A separately granted refresh
+    // credential may still be valid. Do not loop if the replacement fails.
+    const body = response?.data
+    const reason = [body?.reason, body?.message, body?.error, body?.data?.reason]
+      .filter(x => typeof x === 'string').join(' ')
+    const terminal = /revok|invalid.grant|disabled|suspend|ban(ned)?\b|forbidden|captcha|verification.required|challenge|turnstile|2fa|风控|撤销|吊销|封禁|禁用|人机/i.test(reason)
+      || body?.data?.requires_captcha || body?.data?.requires_2fa || body?.data?.challenge ||
+      body?.data?.requires_verification || body?.data?.requires_turnstile
+    const renew = site.remember && site.enabled && sites.includes(site) && entry.refresh &&
+      !terminal && (!renewedAt.has(entry) || Date.now() - renewedAt.get(entry) >= 60000)
     auth.invalidate(entry)
-    if (current) return serialize(async () => {
+    if (current && !renew) return serialize(async () => {
       const bound = sites.find(s => s.id === site.id && s.url === site.url)
       if (bound?.remember && !auth.lookup(bound.id, bound.url)) await forget(bound)
     })
   }
 
-  const recovering = new WeakMap(), retry = new WeakMap()
-  async function recover(site) {
+  const recovering = new WeakMap(), retry = new WeakMap(), lockedSites = new WeakSet()
+  async function recover(site, manual = false) {
     if (!site.remember || !site.enabled || !sessions || !sites.includes(site)) return false
     if (auth.lookup(site.id, site.url)) return true
     if (retry.get(site) > Date.now()) return null
     if (recovering.has(site)) return recovering.get(site)
+    // A locked origin gets no further background refresh attempts. Only an
+    // explicit manual poll may request a single new normal recovery attempt.
+    if (lockedSites.has(site) && !manual) return AUTH_LOCKED
+    lockedSites.delete(site)
     const current = () => sites.includes(site) && site.enabled
     async function run() {
       let entry
@@ -260,10 +324,12 @@ export function createService({ load, save, request, authRequest, sessions }) {
       return serialize(async () => {
         if (!current()) return false
         if (entry === false) { await forget(site); return false }
+        if (entry === AUTH_LOCKED) { lockedSites.add(site); return AUTH_LOCKED }
         if (entry == null) { retry.set(site, Date.now() + 30000); return null }
         try { await sessions.set(site.id, site.url, auth.persisted(entry)) }
         catch { await forget(site); reject('登录状态无法安全更新，请重新登录。') }
         auth.attach(entry)
+        renewedAt.set(entry, Date.now())
         return true
       })
     }
@@ -272,23 +338,39 @@ export function createService({ load, save, request, authRequest, sessions }) {
     return job
   }
 
+  function pendingFrame(op, minutes, result) {
+    const issue = result === AUTH_LOCKED ? RESTORE_LOCKED : RESTORE_PENDING
+    return op === 'alerts' ? { items: [], limited: false, issue, authFailed: false }
+      : { ...blankFrame(minutes), issues: [issue] }
+  }
+
   // Keep remote requests out of the profile queue, including slow /auth/me.
   async function read(action) {
     const { site, minutes, op } = action
-    if (site.remember && site.enabled && op !== 'test' && !action.session) {
-      const restored = await recover(site)
-      if (restored === null) {
-        const issue = '恢复登录暂不可用，稍后重试。'
-        return op === 'alerts' ? { items: [], limited: false, issue, authFailed: false }
-          : { ...blankFrame(minutes), issues: [issue] }
-      }
+    const remembered = site.remember && site.enabled && op !== 'test'
+    if (remembered && !action.session) {
+      const restored = await recover(site, action.manual)
+      if (restored === null || restored === AUTH_LOCKED) return pendingFrame(op, minutes, restored)
       action.session = auth.lookup(site.id, site.url)
     }
-    return op === 'alerts' ? alerts(site) : sample(action)
+    const fetch = () => op === 'alerts' ? alerts(site,action.selectedCodes) : sample(action)
+    const result = await fetch()
+    // Includes expiry during an in-flight GET. A permission-only 403 while
+    // access is still current must never initiate a token exchange.
+    if (!remembered || !action.session || !result.authFailed ||
+        auth.fresh(action.session) || !sites.includes(site)) return result
+    const restored = await recover(site)
+    if (restored === null || restored === AUTH_LOCKED) return pendingFrame(op, minutes, restored)
+    if (!restored || !sites.includes(site)) return result
+    action.session = auth.lookup(site.id, site.url)
+    if (!action.session) return result
+    return fetch() // exactly one new read, no recursive retries
   }
 
   async function persist(op, old, next, updated, entry) {
-    const record = updated?.remember && entry ? auth.persisted(entry) : null
+    const unchanged = old?.remember && old.url === updated?.url &&
+      entry === auth.lookup(old.id, old.url)
+    const record = updated?.remember && entry && !unchanged ? auth.persisted(entry) : null
     if (updated?.remember && (!sessions || (!record && !old?.remember)))
       reject('请先登录该站点并确认设备支持安全存储。')
     if (op === 'save' && old?.remember && (old.url !== updated.url || !updated.remember))
@@ -317,8 +399,25 @@ export function createService({ load, save, request, authRequest, sessions }) {
     if (!object(args)) reject('请求参数无效。')
     const i = sites.findIndex(s => s.id === args.id)
     const old = sites[i]
+    if (op==='supplements' && (!old||!old.enabled)) return {reply:null}
     if (!old && (args.id || !['save', 'test', 'login', 'verify2fa'].includes(op))) reject('站点不存在。')
-    if (op === 'alerts') return { op, site: old }
+    if (op === 'setCostRule') {
+      const clear=args.clear===true
+      if(!clear&&!validRate(args.billingGroup,args.billingFactor))reject('请填写有效分组 ID 和大于 0、至多 1 的系数。')
+      const updated={...old}
+      delete updated.billingFactor
+      delete updated.billingGroup
+      if(!clear)Object.assign(updated,ruleFields(args))
+      const next=sites.slice()
+      next[i]=updated
+      await write(next)
+      sites=next
+      return list()
+    }
+    if (op === 'alerts') return { op, site: old, selectedCodes:codeList(args.selectedCodes) }
+    // Deliberately return the pending promise in a wrapper. Neither network
+    // reads nor late delivery can hold the serialized profile queue.
+    if (op === 'supplements') return {reply:takeSupplement(old,args.supplementId)}
     const binding = old?.id ?? ''
     if (op === 'login' || op === 'verify2fa') {
       const url = origin(args.url)
@@ -336,7 +435,7 @@ export function createService({ load, save, request, authRequest, sessions }) {
       const site = op === 'test' ? siteFrom(args, old, true) : old
       if (op === 'poll' && !site.enabled) reject('该站点已暂停监听。')
       const session = site.authMode === 'admin' ? auth.lookup(binding, site.url, op === 'test') : null
-      return { op, site, minutes, session }
+      return { op, site, minutes, session, split:op==='poll' && args.split===true, pair:op==='poll'?pairOf(args.pair):defaults, manual: op === 'poll' && args.manual === true }
     }
     const next = sites.slice()
     let session
@@ -368,27 +467,172 @@ export function createService({ load, save, request, authRequest, sessions }) {
     return list()
   }
 
-  async function sample({ site, minutes, session }) {
+  // At most two extra totals. Successful results can be refreshed manually;
+  // denial, timeout and missing data keep their full failure cooldown. Reuse
+  // pending reads even when a new range, layout or manual poll overlaps.
+  const costFor = groupPricing()
+  const countCache = new WeakMap()
+  const reports = new WeakMap()
+  const deliveries = new WeakMap()
+  const pendingReads = new WeakMap()
+  let sequence = 0
+
+  // Bound concurrent supplemental count queries, including across overlapping polls.
+  const countQueues=new WeakMap()
+  function queuedCount(identity,task){
+    if(!countQueues.has(identity))countQueues.set(identity,{running:0,pending:[]})
+    const q=countQueues.get(identity)
+    return new Promise((resolve,reject)=>{
+      function run(){
+        q.running++
+        Promise.resolve().then(task).then(resolve,reject).finally(()=>{
+          q.running--;q.pending.shift()?.()
+        })
+      }
+      if(q.running<3)run();else q.pending.push(run)
+    })
+  }
+  function countsFor(identity,site,minutes,pair,read,manual) {
+    const extra = pair.filter(code => !defaults.includes(code))
+    if (!extra.length) return {cached:{}, ready:Promise.resolve({})}
+    if (!countCache.has(identity)) countCache.set(identity,new Map())
+    const cache = countCache.get(identity)
+    const now = Date.now()
+    const cached = { extraCounts:{}, extraAt:{} }
+    const result = { extraCounts:{}, extraAt:{} }
+    const jobs = extra.map(async code => {
+      const key = minutes+':'+code
+      const old = cache.get(key)
+      if (old && old.n != null && old.at <= now && now-old.at <= 60000) {
+        cached.extraCounts[code] = old.n
+        cached.extraAt[code] = old.at
+      }
+      let entry = old
+      if (!old?.work && (!old || now>=old.until || now<old.at || (manual && old.n!=null))) {
+        entry = {n:cached.extraCounts[code]??null,at:cached.extraAt[code]??now}
+        cache.set(key,entry)
+        entry.work = (async()=>{
+          let n = null
+          try {
+            const reply = await queuedCount(identity,()=>read(site.url+countPath(code,minutes,now)))
+            if (reply?.status===200) n = readTotal(reply.data,code)
+          } catch { /* Never expose transport details. */ }
+          entry.n = n
+          entry.at = now
+          entry.until = Date.now()+(n==null ? 60000 : 30000)
+          entry.work = null
+        })()
+      }
+      if (entry.work) await entry.work
+      result.extraCounts[code]=entry.n
+      result.extraAt[code]=entry.at
+    })
+    return {cached,ready:Promise.all(jobs).then(()=>result)}
+  }
+
+  // Only the latest frame of the still-enabled, unchanged station is eligible.
+  // No caller-provided URL or free-form request is accepted by this operation.
+  async function takeSupplement(site,id) {
+    const item = deliveries.get(site)
+    if (!item || !Number.isSafeInteger(id) || item.id!==id || !site.enabled) return null
+    const current = ()=>sites.includes(site) && deliveries.get(site)===item
+    const result = await item.ready
+    if (!result || !current() || Date.now()-result.at>60000) return null
+    if (!item.session) return currentBill(result)
+    const bound = auth.lookup(site.id,site.url)
+    if (bound===item.session) return currentBill({...result,authenticated:!result.authFailed})
+    if (bound) return null
+    // A late 401 may arrive after the first frame was displayed. Recover only
+    // a still-consented grant, once, under the same single-flight rules.
+    if (!site.remember) return {...expired(result.minutes),at:result.at,authenticated:false}
+    const restored = await recover(site)
+    if (!current()) return null
+    if (restored===null || restored===AUTH_LOCKED)
+      return {...pendingFrame('poll',result.minutes,restored),at:result.at,authenticated:false}
+    if (!restored) return {...expired(result.minutes),at:result.at,authenticated:false}
+    // Let the next normal tick sample the new identity; never deliver an
+    // old account's result or issue an unbounded retry on this read.
+    return null
+  }
+
+  function previousFrame(site,identity,base) {
+    const last = reports.get(identity)
+    if (!last || last.site!==site || last.at>base.at || base.at-last.at>60000) return base
+    const frame = {...base}
+    const old = last.frame
+    if (base.minutes!==5 && base.minutes===old.minutes) {
+      frame.e429=old.e429
+      frame.e529=old.e529
+    }
+    if (validateBillingDay(old)) {
+      frame.statsAt=old.statsAt
+      frame.rpm=old.rpm
+      frame.tpm=old.tpm
+      frame.tokens=old.tokens
+      if (!site.billingGroup) {
+        frame.today=old.today
+        frame.total=old.total
+        frame.billingAt=old.billingAt
+      }
+    }
+    return frame
+  }
+
+  async function sample({ site, minutes, session, pair=defaults, split=false, manual=false, op }) {
     const admin = site.authMode === 'admin'
     if (admin && !auth.fresh(session)) return expired(minutes)
-    // A new sign-in must not inherit an old 401 or pending request.
     const identity = session || site
     if (!limits.has(identity)) limits.set(identity, new Map())
     if (!inFlight.has(identity)) inFlight.set(identity, new Map())
+    if (!pendingReads.has(identity)) pendingReads.set(identity,new Map())
+    const pending = pendingReads.get(identity)
     const active = inFlight.get(identity)
-    if (active.has(minutes)) return active.get(minutes)
-    const read = async url => {
+    const key=[op,minutes,pair.join(','),split,manual].join(':')
+    if (active.has(key)) return active.get(key)
+    async function send(url) {
       if (!admin) return request(url, site.key)
       if (!auth.fresh(session) || new URL(url).origin !== session.url)
         return { status: 401 }
       const response = await request(url, { bearer: session.token })
-      if (response.status === 401 || response.data?.code === 401) await auth.unauthorized(site, session)
+      if (response.status === 401 || (response.status === 200 && response.data?.code === 401))
+        await auth.unauthorized(site, session, response)
       return response
     }
-    const result = readFrame(site, minutes, read, limits.get(identity))
-      .then(frame => admin && !auth.fresh(session) ? expired(minutes) : frame)
-    active.set(minutes, result)
-    try { return await result } finally { active.delete(minutes) }
+    // The HTTP timeouts can span multiple ticks. Coalesce only identical GETs
+    // on the same site and principal, not completed data or failed attempts.
+    function read(url) {
+      const key=billingDay(Date.now())+':'+url
+      if (pending.has(key)) return pending.get(key)
+      const job=send(url).finally(()=>pending.delete(key))
+      pending.set(key,job)
+      return job
+    }
+    const eligible=()=>sites.includes(site) && (!admin || auth.lookup(site.id,site.url)===session)
+    const id=split?++sequence:null
+    if (split) deliveries.set(site,{id,session,ready:null})
+    const frameJob = readFrame(site, minutes, read, limits.get(identity), (base, complete) => {
+      if (op==='test') return complete
+      if (!eligible() || base.authFailed || (split && deliveries.get(site)?.id!==id))
+        return {...base,today:null,total:null}
+      const canRead = !base.issues.some(x=>/HTTP 423|请求受限|连接失败/.test(x))
+      const counts = countsFor(identity,site,minutes,canRead?pair:defaults,read,manual)
+      const ready = (async()=>{
+        const report = await complete
+        if (report.authFailed || !eligible()) return {...report,today:null,total:null}
+        const previous=reports.get(identity)
+        if (!previous || previous.at<=report.at) reports.set(identity,{site,at:report.at,frame:report})
+        const [metrics,pricing] = await Promise.all([counts.ready,costFor(identity,site,read,report,{manual})])
+        const out=currentBill({...pricing,...metrics})
+        return admin && !auth.fresh(session) ? {...expired(minutes),at:base.at} : out
+      })()
+      if (!split) return ready
+      deliveries.set(site,{id,session,ready:ready.catch(()=>null)})
+      const preview=previousFrame(site,identity,base)
+      const fast=site.billingGroup ? costFor.peek(identity,site,preview) : preview
+      return {...currentBill(fast),...counts.cached,supplementId:id}
+    },op==='poll').then(frame => admin && !auth.fresh(session) ? expired(minutes) : frame)
+    active.set(key, frameJob)
+    try { return await frameJob } finally { active.delete(key) }
   }
 
   return async function dispatch(op, args = {}) {
@@ -396,7 +640,13 @@ export function createService({ load, save, request, authRequest, sessions }) {
       const action = await serialize(() => prepare(op, args))
       if (Array.isArray(action)) return action
       if ('reply' in action) return await action.reply
-      return await read(action)
+      const result = await read(action)
+      if (op === 'poll' && action.site.authMode === 'admin') {
+        const authenticated = !result.authFailed && sites.includes(action.site) && !!action.session &&
+          auth.lookup(action.site.id, action.site.url) === action.session
+        return { ...result, authenticated }
+      }
+      return result
     } catch (err) {
       if (err instanceof ServiceError) throw err
       throw new ServiceError('操作未完成，请检查站点和本地配置。')

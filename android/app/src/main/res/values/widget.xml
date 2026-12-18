@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Sub2Monitor · 全站概览</string>
+    <string name="widget_description">查看上次采样的并发、可用账号及所选错误码统计，点击打开监控，超过四项可点页码切换。</string>
+    <string name="widget_title">全站监控</string>
+    <string name="widget_users_label">用户并发</string>
+    <string name="widget_capacity_label">可用 / 最低</string>
+    <string name="widget_dash">—</string>
+    <string name="widget_idle">待同步</string>
+    <string name="widget_launch">点击打开监控</string>
+    <string name="widget_last_window">错误统计</string>
+    <string name="widget_stamp">%1$s 快照</string>
+    <string name="widget_ratio">%1$d/%2$d</string>
+    <string name="widget_capacity_value">%1$s / %2$s</string>
+    <string name="widget_period">近 %1$d 分钟</string>
+    <string name="widget_code_429">429</string>
+    <string name="widget_code_529">529</string>
+
+    <string name="widget_missing">暂无统计</string>
+    <string name="widget_next">%1$d/%2$d ›</string>
+    <string name="widget_next_desc">%1$s，第 %2$d 页，共 %3$d 页，点击切换错误码</string>
+    <string name="widget_reading">错误码 %1$s，%2$s，已覆盖 %3$d/%4$d 在线站点</string>
+    <style name="WidgetCodeLabel" parent="WidgetTextBase">
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMaxTextSize">11sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+    </style>
+    <style name="WidgetCodeNumber" parent="WidgetCodeLabel">
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:autoSizeMaxTextSize">13sp</item>
+    </style>
+
+    <color name="widget_bg_start">#F8F5F8FF</color>
+    <color name="widget_bg_end">#F8FFFAF6</color>
+    <color name="widget_ink">#172543</color>
+    <color name="widget_dim">#536680</color>
+    <color name="widget_rule">#28425777</color>
+    <color name="widget_good">#007752</color>
+    <color name="widget_warn">#995003</color>
+    <color name="widget_danger">#BA2C47</color>
+    <color name="widget_violet">#6735B4</color>
+    <dimen name="widget_radius">20dp</dimen>
+
+    <style name="WidgetTextBase">
+        <item name="android:textColor">@color/widget_dim</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+    <style name="WidgetTextNumber" parent="WidgetTextBase">
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">11sp</item>
+        <item name="android:autoSizeMaxTextSize">21sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+    </style>
+</resources>

@@ -1,3 +1,4 @@
+import {choices,slots,slotCode,codeName} from './error-options.mjs'
 // The renderer only sends the event reference. The main process resolves the
 // name from the authenticated site's most recent filtered alert page.
 export function notificationBatch(feed,items,stamp,delay=60){
@@ -23,7 +24,7 @@ export function notificationBatch(feed,items,stamp,delay=60){
  const messages=[]
  for(const g of groups.values()){
   h.cool.set(g.code,stamp)
-  const message=g.label||(g.code==='429'?'请求限流':'上游过载')+' · '+g.n+' 条新记录'
+  const message=g.label||codeName(g.code)+' · '+g.n+' 条新记录'
   messages.push(g.eventId?{code:g.code,message,eventId:g.eventId}:{code:g.code,message})
  }
  return messages
@@ -46,12 +47,13 @@ export function aggregateFallback(feed,frame,now,delay){
  feed.rollup=frame
  const recent=feed.rows.filter(e=>!e.aggregate&&e.at>=frame.at-frame.minutes*60000)
  feed.rows=feed.rows.filter(e=>!e.aggregate)
- for(const code of [429,529]){
-  const key='e'+code, n=frame[key]
+ for(const slot of slots){
+  const code=slotCode(slot)
+  const key='e'+slot, n=frame[key]
   if(!Number.isFinite(n)||n<=0||recent.some(e=>e.code===code))continue
   const label='近 '+(frame.minutes===60?'1 小时':frame.minutes+' 分钟')+' · '+n.toLocaleString('en-US')+' 次'
   feed.rows.push({id:'summary-'+code,at:frame.at,code,label,aggregate:true,account:''})
-  if(prev?.minutes===frame.minutes&&Number.isFinite(prev[key])&&n>prev[key]&&delay>=0){
+  if(prev?.minutes===frame.minutes&&Number.isFinite(prev[key])&&n>prev[key]&&delay>=0&&choices.popup.includes(code)){
    const cool=feed.notice?.cool
    if(cool && now-(cool.get(String(code))??-Infinity)>=delay*1000){
     cool.set(String(code),now)

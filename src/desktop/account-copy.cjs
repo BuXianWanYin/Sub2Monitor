@@ -1,4 +1,5 @@
 'use strict'
+const {allowedCode}=require('../core/codes.mjs')
 const {cleanAccount}=require('../core/alerts.mjs')
 const {randomUUID}=require('node:crypto')
 
@@ -27,7 +28,7 @@ function accountCopies(target, now=Date.now){
   if(!set){set=new Map();bySite.set(id,set)}
   for(const row of result.items){
    const name=cleanAccount(row.account)
-   if(!name||!Number.isSafeInteger(row.at)||row.at<time-3600000||row.at>time+30000||![429,529].includes(row.code))continue
+   if(!name||!Number.isSafeInteger(row.at)||row.at<time-3600000||row.at>time+30000||!allowedCode(row.code))continue
    const k=JSON.stringify([row.id,row.code,row.at])
    let stored=set.get(k)
    if(!stored||stored.name!==name){

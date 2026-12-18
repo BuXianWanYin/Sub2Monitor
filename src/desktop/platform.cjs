@@ -4,6 +4,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
+const {allowedCode,safeCounts,validErrorRoute}=require('../core/codes.mjs');
+const {groupSummaryPath,ruleFields}=require('../core/group-cost.mjs');
 const routes = new Set([
   '/api/v1/admin/ops/user-concurrency',
   '/api/v1/admin/ops/account-availability',
@@ -13,18 +15,17 @@ const routes = new Set([
 const mePath = '/api/v1/auth/me';
 const refreshPath = '/api/v1/auth/refresh';
 const alertPath = '/api/v1/admin/ops/upstream-errors';
-const alertQuery = '?page=1&page_size=50&time_range=1h&status_codes=429,529&sort_by=created_at&sort_order=desc&view=all';
-
 const MAX_BYTES = 8 * 1024 * 1024;
 
 // Only a caller-supplied origin is configurable; no generic HTTP/IPC proxy.
 function target(input) {
   const u = new URL(input);
-  // Only this exact literal request is accepted for upstream alerts. In
+  // Only canonical read-only requests are accepted for upstream alerts. In
   // particular, do not accept reordered, duplicate or encoded parameters.
   if (u.protocol === 'https:' && u.port !== '0' && input === u.origin + mePath) return u;
+  if(u.pathname===groupSummaryPath&&input===u.origin+groupSummaryPath&&u.protocol==='https:'&&u.port!=='0')return u;
   if (u.pathname === alertPath) {
-    if (u.protocol !== 'https:' || u.port === '0' || input !== u.origin + alertPath + alertQuery) {
+    if (u.protocol !== 'https:' || u.port === '0' || input !== u.origin + u.pathname + u.search || !validErrorRoute(u.pathname+u.search)) {
       throw new Error('Alert endpoint rejected');
     }
     return u;
@@ -73,38 +74,55 @@ function headersFor(auth) {
 // never follows a redirect, including for POST responses. Only the service
 // inside this process gets the JSON envelope, never the renderer.
 async function exchange(fetchImpl, u, options, limit) {
+  // A group rollup scans more rows than an ordinary live sample. Only this
+  // canonical read may span multiple 10s polls; groupPricing shares its job.
+  const budget = options.method === 'GET' && u.pathname === groupSummaryPath ? 30000 : 10000;
+  const signal = AbortSignal.timeout(budget);
   try {
     const res = await fetchImpl(u.href, {
       redirect: 'manual', credentials: 'omit', cache: 'no-store',
-      referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000),
+      referrerPolicy: 'no-referrer', signal,
       ...options,
     });
     const status = res.status;
     if (!res.ok || Number(res.headers.get('content-length')) > limit || !res.body) {
-      await res.body?.cancel();
+      // Once we have an HTTP rejection, a body-cancellation race must not
+      // convert it (notably a 403) into a retryable transport error.
+      try { await res.body?.cancel(); } catch { /* Discard only. */ }
       return { status, data: null };
     }
     const reader = res.body.getReader();
     let bytes = 0;
-    const chunks = [];
+    let first, chunks;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
       if (bytes > limit) {
-        await reader.cancel();
+        try { await reader.cancel(); } catch { /* Already invalid. */ }
         return { status, data: null };
       }
-      chunks.push(value);
+      if (!value.byteLength) continue;
+      if (!first) first = value;
+      else (chunks ??= [first]).push(value);
     }
     try {
-      return { status, data: JSON.parse(Buffer.concat(chunks, bytes).toString('utf8')) };
+      if (!first) return { status, data: null };
+      // A single Fetch chunk is already contiguous. Decode its exact view,
+      // not the entire backing allocation (which may contain other bytes).
+      // Keep the original multi-chunk decoder for split UTF-8 sequences.
+      const body = chunks ? Buffer.concat(chunks, bytes) :
+        Buffer.isBuffer(first) ? first : Buffer.from(first.buffer, first.byteOffset, first.byteLength);
+      return { status, data: JSON.parse(body.toString('utf8')) };
     } catch {
       return { status, data: null };
     }
-  } catch {
-    // Do not propagate transport errors or aborted request metadata.
-    throw new Error('Network request failed');
+  } catch (cause) {
+    // Reading the body may reject with AbortError after the deadline. Keep
+    // only the classification, never the original message, URL or headers.
+    const error = new Error('Network request failed');
+    if (signal.aborted || cause?.name === 'TimeoutError') error.name = 'TimeoutError';
+    throw error;
   }
 }
 
@@ -118,6 +136,10 @@ function readOnlyRequest(fetchImpl = globalThis.fetch) {
       headers: { Accept: 'application/json', 'Cache-Control': 'no-store', ...headersFor(auth) },
     }, roleCheck ? AUTH_BYTES : MAX_BYTES);
     if (!roleCheck || !result.data) return result;
+    // Preserve transient business status without forwarding profile data.
+    const code = result.data.code;
+    if (Number.isInteger(code) && (code === 423 || code === 429 || (code >= 500 && code <= 599)))
+      return { status: code, data: null };
     const profile = result.data.data;
     if (result.data.code !== 0 || profile?.role !== 'admin' ||
         (profile.status != null && profile.status !== 'active')) return { status: result.status, data: null };
@@ -164,7 +186,7 @@ function alertResult(value) {
   const rows = Array.isArray(value?.items) ? value.items : [];
   const items = [];
   for (const row of rows.slice(0, 50)) {
-    if (!row || (row.code !== 429 && row.code !== 529) ||
+    if (!row || !allowedCode(row.code) ||
         !Number.isSafeInteger(row.at) || row.at <= 0 || row.at > 8640000000000000) continue;
     const id = typeof row.id === 'string' ? cleanId(row.id) : '';
     if (!id) continue;
@@ -187,7 +209,8 @@ function rendererResult(op, value) {
   if (['login', 'verify2fa', 'cancelLogin'].includes(op)) {
     return { requires2FA: value?.requires2FA === true, authenticated: value?.authenticated === true };
   }
-  if (op === 'test' || op === 'poll') {
+  if (op === 'supplements' && value == null) return null;
+  if (op === 'test' || op === 'poll' || op === 'supplements') {
     const frame = {};
     for (const k of ['at', 'systemAt', 'statsAt', 'sampleAt', 'minutes', 'users', 'available', 'rpm', 'tpm', 'today', 'total',
       'tokens', 'sla', 'ttft', 'cpu', 'ram', 'e429', 'e529']) {
@@ -196,11 +219,22 @@ function rendererResult(op, value) {
     // The service builds these from a static local set, never server messages.
     frame.issues = Array.isArray(value?.issues) ? value.issues.filter(s => typeof s === 'string') : [];
     frame.authFailed = value?.authFailed === true;
+    for(const k of ['billingAt','billingStatsAt','rawToday','rawTotal','groupToday','groupTotal']){
+      if(Number.isFinite(value?.[k])&&value[k]>=0)frame[k]=value[k];
+    }
+    if(value?.extraCounts)frame.extraCounts=safeCounts(value.extraCounts);
+    if(value?.extraAt)frame.extraAt=safeCounts(value.extraAt);
+    if (op === 'poll' && Number.isSafeInteger(value?.supplementId) && value.supplementId > 0)
+      frame.supplementId = value.supplementId;
+    if ((op === 'poll' || op==='supplements') && typeof value?.authenticated === 'boolean')
+      frame.authenticated = !frame.authFailed && value.authenticated;
     return frame;
   }
   if (!Array.isArray(value)) throw new Error('Invalid result');
-  return value.map(({ id, name, url, color, per, interval, enabled, authMode, authenticated, remember }) =>
-    ({ id, name, url, color, per, interval, enabled, authMode, authenticated,
+  return value.map(({ id, name, url, color, per, interval, enabled, authMode, authenticated, remember, group, starred,billingGroup,billingFactor }) =>
+    ({ id, name, url, color, per, interval, enabled, authMode, authenticated,...ruleFields({billingGroup,billingFactor}),
+      ...(typeof group === 'string' && group.length <= 24 && !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069<>@]|adm_sc_|^sk[-_]|^bearer\b/i.test(group) ? { group } : {}),
+      ...(typeof starred === 'boolean' ? { starred } : {}),
       ...(typeof remember === 'boolean' ? { remember } : {}) }));
 }
 

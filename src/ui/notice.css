@@ -34,3 +34,5 @@ section{max-height:129px;overflow-y:auto;overscroll-behavior:contain;scrollbar-w
 .item .copy.success{color:#008461;background:#ddf7ed}
 .item .copy:active{transform:scale(.97)}
 @media(max-width:340px){.item{gap:5px}.item strong{max-width:48px}.item .copy{width:49px}.item .body b{font-size:12px}}
+
+.item span[data-code^="4"],.item span[data-code^="5"]{background:#e8eef6;color:#50627c}

@@ -84,3 +84,41 @@ test('glass rows keep all distinct names, copy only a displayed serial on truste
   assert.equal(open,1);assert.equal(hidden,1);assert(!accepted(e,key))
  }finally{toast.dispose()}
 })
+
+test('idle notification renderer is released, recreated, and guarded while active',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ const mock=new EventEmitter(),windows=[]
+ mock.handle=()=>{};mock.removeHandler=()=>{}
+ class W extends EventEmitter{
+  constructor(){
+   super();windows.push(this)
+   this.webContents={send(){},setWindowOpenHandler(){},on(){}}
+  }
+  setBounds(){}
+  isDestroyed(){return !!this.dead}
+  showInactive(){}
+  hide(){}
+  async loadFile(){}
+  destroy(){this.dead=true;this.emit('closed')}
+ }
+ const {idx,batch}=init()
+ const notify=idx.resolve({items:batch.map(v=>({...v,siteId:'a1'}))})
+ const toast=newToast({BrowserWindow:W,screen:{getCursorScreenPoint:()=>({}),getDisplayNearestPoint:()=>({workArea:{x:0,y:0,width:800,height:600}})},ipcMain:mock,clipboard:{},dist:path.resolve('dist'),source:path.resolve('dist'),open:()=>{},smoke:false})
+ try{
+  assert.equal(await toast.notify(notify),true)
+  t.mock.timers.tick(8500)
+  t.mock.timers.tick(179999)
+  assert(!windows[0].isDestroyed())
+  assert.equal(await toast.notify(notify),true)
+  t.mock.timers.tick(2)
+  assert(!windows[0].isDestroyed())
+  assert.equal(windows.length,1)
+  t.mock.timers.tick(8500);t.mock.timers.tick(180000)
+  assert(windows[0].isDestroyed())
+  assert.equal(await toast.notify(notify),true)
+  assert.equal(windows.length,2)
+ }finally{toast.dispose()}
+ assert.equal(mock.listenerCount('glass:intent'),0)
+ assert(windows[1].isDestroyed())
+ assert.equal(await toast.notify(notify),false)
+})

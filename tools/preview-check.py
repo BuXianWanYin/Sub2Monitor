@@ -20,9 +20,11 @@ with sync_playwright() as pw:
   over=page.evaluate("""()=>Array.from(document.querySelectorAll('.mini,.metric,.lead,.cardstats,.readout,.costline,.money,#title,.totals,#strip,#cards,.metric strong')).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>[e.className,e.clientWidth,e.scrollWidth])""")
   print(name,'overflows',over,'cards',page.locator('article').first.bounding_box(),flush=True)
   assert not over, over
-  page.locator('#period').click()
-  page.locator('[data-act=range-60]').click()
-  assert "1 小时" in page.locator('#period').inner_text()
+  if page.locator('#period').is_visible():
+   page.locator('#period').click()
+   page.locator('dialog [data-act=range-60]').click()
+  else: page.locator('#ranges [data-duration="60"]').click()
+  assert page.locator('#ranges [data-duration="60"]').get_attribute('aria-pressed')=='true'
   page.locator('#manage').click()
   page.locator('.switch').last.click()
   assert page.locator('article').count()==2
@@ -32,6 +34,7 @@ with sync_playwright() as pw:
   if name=='mobile':shot('add')
   assert page.locator('#key').is_disabled()
   page.locator('dialog [data-act=dismiss]').first.click()
+  page.locator('#usage').click()
   page.locator('[data-act=privacy]').first.click()
   assert '••••' in page.locator('#summary').inner_text()
   assert not errors,errors
@@ -66,7 +69,8 @@ with sync_playwright() as pw:
  p.get_by_text('已连接 · 并发 401 · 可用 23').wait_for()
  p.locator('[data-act=save]').click()
  p.wait_for_selector('article')
- assert '23 / 21' in p.locator('#summary').inner_text()
+ p.locator('#minimum').get_by_text('21', exact=True).wait_for(timeout=4000)
+ assert p.locator('#allAccounts').inner_text()=='23'
  p.locator('#manage').click()
  p.locator('.switch').click()
  assert p.locator('article').count()==0

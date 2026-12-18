@@ -1,0 +1,72 @@
+#errPrefs{font-size:13px}
+#errPrefs button{font-size:13px}
+#errPrefs p{margin:10px 2px}
+.ep-tabs,.ep-grid,.ep-limits{display:grid;gap:6px}
+.ep-tabs{grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;background:#e4ebf4;border-radius:12px}
+.ep-tabs button{height:32px;font-weight:600;color:#455971}
+.ep-tabs button[aria-pressed=true]{background:#fff;box-shadow:0 1px 5px #16234312;color:#1856c6}
+.ep-grid,.ep-limits{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ep-grid button,.ep-limits label{background:#ffffffdb;border:1px solid #d9e3ef;border-radius:11px;padding:8px;display:flex;justify-content:flex-start;align-items:center;gap:7px;min-height:40px}
+.ep-grid button:hover{background:#edf6ff}
+.ep-grid button[aria-pressed=true]{background:#ebf4ff;border-color:#99bdea;color:#184ca4}
+.ep-grid span{font-size:12px;white-space:nowrap}
+.ep-grid i{font:600 12px/18px 'Segoe UI';border-radius:6px;min-width:18px;margin-left:auto;color:#fff;background:#1e66dd}
+.ep-grid i:empty{height:18px;background:none;box-shadow:inset 0 0 0 1px #ccd8e7}
+.ep-row{display:flex;align-items:center;gap:14px;min-height:38px;color:#415571;padding:0 3px}
+.ep-row>:first-child{margin-right:auto}
+#errPrefs .ep-link,#errPrefs .ep-reset{color:#1858bd;padding:6px 1px;font-size:12px}
+.ep-limits label{padding:4px 7px}
+.ep-limits input{height:32px;font-size:13px}
+#epStatus:not(:empty){color:#96410c;margin-top:6px}
+#errPrefs .actions{margin-top:8px}
+@media(max-width:370px){.ep-grid button{padding:5px;gap:4px}.ep-grid span{font-size:11px}.ep-tabs{gap:2px}#errPrefs .ep-tabs button{font-size:12px}}
+#app button[data-act=related],#app .event .tag:not(.clocal){background:#eaf0f6;color:#546882}
+#app button[data-act=related] :is(b,span,strong){color:inherit;background:none}
+#app .pr-chip[data-act=related]:hover,#app button[data-act=related]:hover{background:#dce6f0}
+#app button[data-act=related][data-alarm=true],#app .event .tag[data-alarm=true]{background:#ffe8ee;color:#c82b45}
+#app .filters #error-list{min-width:63px;padding-inline:6px}
+#app #feedCounts span:not(.period){color:#566981}
+#app #feedCounts .trigger{color:#c82b45}
+@media(max-width:365px){#app .filters #error-list{min-width:0;padding-inline:2px}}
+
+
+/* Keep the two-chip default unchanged. With more codes use a whole line;
+   no overlapping the SLA/latency values or moving the graph. */
+#app #cards [data-sla="warning"]{color:#9b6200;background:#fff1be;border-radius:4px;box-shadow:0 0 0 2px #fff1be}
+#app #cards [data-sla="critical"]{color:#c0203c;background:#ffe6eb;border-radius:4px;box-shadow:0 0 0 2px #ffe6eb}
+#app #cards .pr-card[data-errors="1"] .pr-chips{grid-template-columns:1fr;max-width:74px}
+#app #cards .pr-card:not([data-errors="1"],[data-errors="2"]) .pr-low{
+ height:auto;grid-template-columns:1fr 1fr 1.08fr 1.3fr;
+ grid-template-areas:"cpu ram sla ttft" "chips chips chips chips";row-gap:6px
+}
+#app #cards .pr-card:not([data-errors="1"],[data-errors="2"]) .pr-chips{
+ grid-area:chips;display:grid;width:100%;gap:4px;grid-template-columns:repeat(auto-fit,minmax(68px,1fr))
+}
+#cards .pr-card .pr-chips:has(>:nth-child(3)) .pr-chip{display:flex;justify-content:center;gap:5px;padding-inline:3px}
+@container prism (max-width:356px){
+ #app #cards .pr-card:not([data-errors="1"],[data-errors="2"]) .pr-low{
+  grid-template-columns:1fr 1fr;grid-template-areas:"cpu ram" "sla ttft" "chips chips"
+ }
+}
+#app #cards.board-stations article.st-row:has(.st-many){
+ flex:0 0 auto;max-height:none;grid-auto-rows:auto;
+ grid-template-rows:minmax(30px,auto) minmax(28px,auto) auto
+}
+#app #cards.board-stations .st-many{
+ grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));
+ margin-block:5px;gap:4px
+}
+#app #cards.board-stations .st-many .st-code{grid-area:auto;justify-self:stretch;width:auto;justify-content:center;min-height:20px}
+#app #feedCounts[data-many=true]{min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin;flex:1 1 auto}
+#app #feedCounts[data-many=true]>*{flex-shrink:0}
+#app #feedCounts[data-many=true] .period{display:none}
+#app #cards:not([data-codes="2"]) :is(.cardstats,.bd-bottom){flex-wrap:wrap;row-gap:4px}
+#app #cards:not([data-codes="2"]) .bd-bottom .bd-count{flex:0 0 auto}
+#app #cards:not([data-codes="2"]).board-compact{grid-auto-rows:minmax(138px,auto)}
+#app #cards:not([data-codes="2"]) article.board-tile{min-height:min-content}
+#app #cards:not([data-codes="2"]) .bd-content{min-height:min-content}
+#app #cards:not([data-codes="2"]) .cardstats .log-link{padding:2px 4px}
+#app #cards:not([data-codes="2"]) .board-sheet{table-layout:auto;width:max-content;min-width:100%}
+#errPrefs .ep-row{flex-wrap:wrap}
+#errPrefs .ep-grid i{min-width:17px;text-align:center}
+

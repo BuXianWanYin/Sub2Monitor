@@ -2,6 +2,10 @@
 
 共用 `src/ui` 界面及 `src/core/service.mjs` 的聚合逻辑。原生包装由 Capacitor 8 提供，应用 ID 为 `app.sub2monitor.mobile`。已存在 Android Gradle 工程和 iOS Swift Package Manager 工程，不要重复执行 `cap add`。
 
+## 版本与兼容性
+
+使用最新源码运行 build 与 sync 后，须用 check:mobile 比较原生内嵌资源。勿把旧版 public 目录直接打包。固定的分组用量汇总 GET 的原生连接与读取超时均为 30 秒，其他请求仍为 8.5 秒。慢请求由多轮实时采样共享。iOS 模拟器构建不包含实机签名；用于实体 iPhone 仍需签名和对应分发方式。
+
 ## 本地开发与发布
 
 在仓库根目录使用 Node.js 22.12+（建议 24）：

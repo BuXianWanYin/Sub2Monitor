@@ -1,0 +1,170 @@
+/* Prism: one independent glass surface per station. No per-row blur or
+   continuous animation; only the SVG supplied by the monitor draws a line. */
+#app #cards:is(.board-prism,.board-prism-compact){
+ container:prism / inline-size;display:flex;flex-direction:column;gap:6px;
+ margin:0;padding:0 7px 3px;overflow:auto;scrollbar-width:thin;scrollbar-color:#99a7c075 transparent
+}
+#app.prismatic.right-pane #cards:is(.board-prism,.board-prism-compact){padding-right:0}
+/* One set of tracks per breakpoint: empty values, three-digit counts and
+   short station names all consume the same space as the neighbouring cards. */
+#app #cards article.pr-card{
+ --pr-ink:#0c192e;--pr-muted:#53637a;--num:19px;--label:12px;
+ --cap:33px;--slash:12px;--chip-width:108px;--gutter:6px;
+ flex:none;min-height:0;min-width:0;position:relative;
+ padding:13px 15px 12px;display:flex;flex-direction:column;gap:0;
+ color:var(--pr-ink);border:0;border-radius:19px;overflow:hidden;
+ background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--color) 7%,transparent),transparent 65%),
+            linear-gradient(122deg,#ffffffed,#ffffffc9 54%,#ffffffdf);
+ box-shadow:0 2px 4px #374e7010,inset 0 1px 1px white;
+ font-variant-numeric:tabular-nums;font-size:13px;letter-spacing:-.15px;line-height:1.35
+}
+.pr-card .pr-top{
+ display:grid;grid-template-columns:minmax(0,1fr) 19% 21% 24% 22px;
+ grid-template-areas:"name users rpm available more" "plot plot plot plot plot";
+ grid-template-rows:26px auto;align-items:center;column-gap:9px
+}
+.pr-name{grid-area:name;position:relative;height:100%;justify-self:stretch;justify-content:start;min-width:0;line-height:1.16}
+.pr-id{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+.pr-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--color);box-shadow:0 0 0 4px color-mix(in srgb,var(--color) 10%,transparent)}
+.pr-alias{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;letter-spacing:-.3px;font-size:17px;font-weight:710}
+.pr-state{position:absolute;left:16px;right:0;top:calc(50% + 9px);font-size:10px;color:#996010;line-height:11px;white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.pr-card[data-tone=low] .pr-state,.pr-available[data-low=true] .pr-value{color:#ce2349}
+.pr-users{grid-area:users}.pr-rpm{grid-area:rpm}.pr-available{grid-area:available}
+.pr-more{grid-area:more;height:26px;gap:3px;border-radius:7px}
+.pr-more-dot{width:3px;height:3px;border-radius:50%;background:#52627a}
+.pr-cell{display:flex;align-items:center;min-width:0;gap:4px;white-space:nowrap}
+.pr-label{font-weight:520;color:var(--pr-muted);font-size:11px;flex:none}
+.pr-value{letter-spacing:-.2px;font-weight:680;font-size:12.5px;line-height:1.2}
+.pr-top .pr-cell{gap:6px}
+.pr-top .pr-label{font-size:var(--label)}
+.pr-top .pr-value{font-size:var(--num);letter-spacing:-.48px;font-weight:700}
+.pr-cap{display:grid;grid-template-columns:var(--cap) var(--slash) minmax(0,1fr);align-items:center;height:calc(var(--num) * 1.2);min-width:0;line-height:1.2}
+.pr-cap .pr-value{text-align:right}
+.pr-min,.pr-slash,.pr-unit{font-weight:520;font-style:normal;color:#768299}
+.pr-min,.pr-slash{font-size:calc(var(--num) - 3px);white-space:nowrap}
+.pr-slash{text-align:center}
+.pr-available[data-dense=true] .pr-value,.pr-available[data-dense=true] .pr-min{font-size:calc(var(--num) * .69)}
+.pr-card .plot.pr-plot{grid-area:plot;min-width:0;min-height:0;height:66px;margin:8px 2px 7px;isolation:isolate;overflow:visible;cursor:crosshair}
+.pr-plot .end{width:10px;height:10px;background:white;border:2px solid var(--color);box-shadow:0 0 0 3px color-mix(in srgb,var(--color) 12%,transparent)}
+.pr-plot .pending{line-height:1.1}
+.pr-plot .hint{font-size:11px;z-index:1}
+
+/* Fixed first/last track keeps the two error badges independent. */
+.pr-low{
+ display:grid;grid-template-columns:var(--chip-width) 1fr 1fr 1.09fr 1.25fr;
+ gap:var(--gutter);align-items:center;height:20px
+}
+.pr-low .pr-cell{justify-self:stretch;justify-content:start}
+.pr-low .pr-ttft{display:grid;grid-template-columns:max-content 42px 13px;justify-content:start;gap:2px}
+.pr-ttft .pr-value{text-align:right}
+.pr-unit{font-size:10.5px}
+.pr-ttft[data-dense=true] .pr-value{font-size:11.5px}
+.pr-ring{width:12px;flex:none;height:12px;display:inline-block;border-radius:50%;background:conic-gradient(var(--meter,#0cbb89) var(--fill),#dbe3ee 0);mask:radial-gradient(circle,transparent 43%,black 48%)}
+.pr-ring[data-level=warm]{--meter:#ffac0e}
+.pr-ring[data-level=hot]{--meter:#eb3d50}
+.pr-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0}
+.pr-chip{display:grid;grid-template-columns:19px minmax(0,1fr);align-items:center;gap:1px;padding:0 2px;min-width:0;font-size:10.5px;font-weight:530;white-space:nowrap;height:20px;border-radius:6px;background:#eaf0f6;color:#546882}
+.pr-chip .pr-label{color:inherit;font:inherit}
+.pr-chip[data-has=yes][data-code="429"]{background:#fff1dc;color:#ac5008}
+.pr-chip[data-has=yes][data-code="529"]{background:#ffe8ee;color:#cd3153}
+.pr-chip:hover{box-shadow:0 0 0 1px #bdc7da}
+.pr-count{font-size:11px;letter-spacing:-.3px;font-weight:700;white-space:nowrap;text-align:center;overflow:hidden;text-overflow:ellipsis}
+
+/* Same columns as the header bill. Restrict only visible numbers; exact
+   non-private values remain available through the renderer's safe titles. */
+.pr-usage{
+ margin-top:10px;display:grid;grid-template-columns:1.18fr 1.25fr .96fr .89fr;
+ align-items:baseline;column-gap:10px;grid-auto-rows:15px;
+ padding:8px 0 0;border-top:1px solid #8394af26
+}
+/* One baseline for Chinese labels, Latin units and every numeral in
+   each row, even when a long currency value uses the dense font size. */
+.pr-usage .pr-cell{align-items:baseline}
+.pr-usage .pr-cell :is(.pr-label,.pr-value){line-height:15px}
+.pr-usage .pr-value{font-size:12px;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pr-usage .pr-cell[data-dense=true] .pr-value{font-size:11px}
+
+#app #cards article.pr-card[data-compact=true]{padding:13px 15px;border-radius:17px;background:linear-gradient(122deg,#ffffffec,#ffffffc2 54%,#ffffffdf)}
+.pr-card[data-compact=true] .pr-top{grid-template-columns:43px 68px minmax(0,1fr) 62px 78px 22px;gap:10px;grid-template-areas:"name users plot rpm available more";grid-template-rows:46px}
+.pr-card[data-compact=true] .pr-name{height:43px;border-radius:12px;justify-content:center;background:color-mix(in srgb,var(--color) 11%,transparent);color:color-mix(in srgb,var(--color) 82%,#0d253a)}
+.pr-card[data-compact=true] .pr-state{left:0;text-align:center}
+.pr-card[data-compact=true] .pr-alias{font-size:18px;letter-spacing:-.4px}
+.pr-card[data-compact=true] .pr-dot{display:none}
+.pr-card[data-compact=true] .pr-top .pr-cell{
+ display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:16px 25px;
+ gap:2px;align-content:center;align-items:center;justify-items:start
+}
+.pr-card[data-compact=true] .pr-top .pr-label{font-size:11px}
+.pr-card[data-compact=true] .pr-users{padding-left:3px}
+.pr-card[data-compact=true] .pr-plot{height:46px;margin:0 2px}
+.pr-card[data-compact=true] .pr-plot .pending{font-size:10px}
+.pr-card[data-compact=true] .pr-low{grid-template-columns:1fr 1fr 1.09fr 1.25fr var(--chip-width);margin-top:12px}
+.pr-card[data-compact=true] .pr-chips{order:2}
+.pr-card[data-compact=true] .pr-low .pr-value{font-size:12.2px}
+.pr-card[data-compact=true] .pr-usage{padding:8px 6px;margin-inline:-6px;border-radius:11px;background:#e8eef688;border:0}
+
+@container prism (max-width:492px){
+ .pr-low .pr-ttft{grid-template-columns:max-content 39px 12px}
+ .pr-card .pr-ttft[data-dense=true] .pr-value{font-size:10.5px}
+ #app #cards article.pr-card,#app #cards article.pr-card[data-compact=true]{
+   --num:17px;--cap:30px;--slash:11px;--gutter:4px;padding-inline:12px
+ }
+ .pr-card .pr-top{column-gap:6px;grid-template-columns:1fr 19% 20% 24% 21px}
+ .pr-card[data-compact=true] .pr-top{column-gap:6px;grid-template-columns:42px 60px minmax(0,1fr) 58px 74px 21px}
+ .pr-card .pr-top .pr-cell{gap:4px}
+ .pr-card .pr-low .pr-cell{gap:3px}
+ .pr-card .pr-low .pr-label{font-size:10px}
+ .pr-card .pr-low .pr-value,.pr-card[data-compact=true] .pr-low .pr-value{font-size:11.5px}
+ .pr-card .pr-usage{column-gap:6px}
+ .pr-card .pr-usage .pr-value{font-size:11px}
+}
+
+@container prism (max-width:445px){
+ #app #cards article.pr-card,#app #cards article.pr-card[data-compact=true]{
+   --num:16px;--label:11px;--cap:28px;--slash:10px;padding-block:10px
+ }
+ .pr-card .pr-top{grid-template-columns:minmax(0,1fr) 55px 57px 78px 18px;column-gap:6px;grid-template-rows:44px auto}
+ .pr-card .pr-top .pr-cell{flex-direction:column;gap:2px;align-items:start}
+ .pr-card[data-compact=true] .pr-top{grid-template-columns:38px 49px minmax(0,1fr) 51px 68px 18px;column-gap:5px}
+ .pr-card[data-compact=false] .plot.pr-plot{height:48px;margin-block:6px}
+ .pr-card .pr-low,.pr-card[data-compact=true] .pr-low{
+   grid-template-columns:1.24fr 1.1fr 1.2fr;height:43px;row-gap:6px;
+   grid-template-areas:"chips cpu ram" "chips sla ttft"
+ }
+ .pr-cpu{grid-area:cpu}.pr-ram{grid-area:ram}.pr-sla{grid-area:sla}.pr-ttft{grid-area:ttft}
+ .pr-card[data-compact=true] .pr-low{grid-template-areas:"cpu ram chips" "sla ttft chips"}
+ .pr-card .pr-chips{grid-area:chips;grid-template-columns:1fr;gap:3px;width:68px}
+ .pr-card[data-compact=true] .pr-chips{justify-self:end}
+ .pr-card .pr-chip{padding-inline:6px}
+ .pr-card .pr-low .pr-value,.pr-card[data-compact=true] .pr-low .pr-value{font-size:12px}
+ .pr-card .pr-usage{grid-template-columns:1fr 1fr;gap:4px 14px}
+ .pr-card .pr-usage .pr-value{font-size:12px}
+}
+@container prism (max-width:349px){
+ #app #cards article.pr-card,#app #cards article.pr-card[data-compact=true]{
+   --num:14px;--label:10px;--cap:25px;--slash:9px;padding-inline:8px
+ }
+ .pr-card .pr-top{grid-template-columns:1fr 46px 47px 65px 17px;column-gap:4px}
+ .pr-card[data-compact=true] .pr-top{grid-template-columns:36px 46px minmax(0,1fr) 45px 61px 16px;column-gap:4px}
+ .pr-card .pr-ring{width:10px;height:10px}
+ .pr-card .pr-low .pr-value,.pr-card[data-compact=true] .pr-low .pr-value{font-size:11px}
+ .pr-card .pr-low .pr-cell{gap:2px}.pr-card .pr-low .pr-label,.pr-unit{font-size:9px}
+}
+@container prism (min-width:680px){
+ .pr-low .pr-ttft{grid-template-columns:max-content 46px 15px}
+ #app #cards article.pr-card,#app #cards article.pr-card[data-compact=true]{--num:21px;--cap:36px;padding-inline:20px}
+ .pr-card .pr-top{grid-template-columns:1fr 20% 20% 23% 24px}
+ .pr-card[data-compact=true] .pr-top{grid-template-columns:58px 87px minmax(0,1fr) 92px 113px 22px;gap:15px}
+ .pr-card .pr-low .pr-label,.pr-card .pr-usage .pr-label{font-size:12px}
+ .pr-card .pr-low .pr-value,.pr-card .pr-usage .pr-value{font-size:14px}
+}
+
+/* Adapt only the chart height to the spare space. Keep 6px between cards. */
+#app.prismatic #cards:is(.board-prism,.board-prism-compact){margin:0;padding-bottom:0;container-type:size}
+@container prism (min-width:446px){
+ .pr-card[data-compact=false] .plot.pr-plot{
+   --row-room:calc((100cqh + 6px) / var(--station-count,3));
+   height:clamp(45px,calc(var(--row-room) - 92px - var(--charges,0px) - var(--extra-chips,0px)),116px)
+ }
+ .pr-card[data-compact=false]:has(.pr-usage:not([hidden])){--charges:34px}
+}

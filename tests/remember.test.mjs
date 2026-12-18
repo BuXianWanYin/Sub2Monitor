@@ -192,3 +192,198 @@ test('a test of the existing profile also forgets a revoked saved identity', asy
   assert.equal(frame.authFailed, true)
   assert.equal(env.records.size, 0)
 })
+
+// Pure in-memory adapters. Simulate the monitor seeing an expired access
+// token while a separate, operator-consented grant is still usable.
+async function running(env, options={}) {
+  env.api = createService({ ...env.options, ...options })
+  const saved = await env.initial()
+  return { api: env.api, saved }
+}
+
+test('simultaneous alert and metrics 401 renew once, preserve opt-in and rotate before retry', async () => {
+  const env = setup()
+  const events = []
+  const { api, saved } = await running(env, {
+    async request(uri, key) {
+      if (key.bearer === 'fixture-secret-first') {
+        events.push('expired')
+        return denied
+      }
+      events.push(uri.endsWith('/me') ? 'role' : 'read')
+      return env.options.request(uri, key)
+    }
+  })
+  const [a,b,c] = await Promise.all([api('poll',saved), api('alerts',saved), api('poll',saved)])
+  assert.equal(a.users, 0)
+  assert.equal(c.users, 0)
+  assert.equal(b.issue, '')
+  assert.equal(b.authFailed, false)
+  assert.ok(events.indexOf('role')>=0 && events.indexOf('read')>events.indexOf('role'))
+  assert.equal(env.actions.filter(x=>x.endsWith('/refresh')).length,1)
+  assert.equal(env.actions.filter(x=>x.endsWith('/me')).length,1)
+  assert.equal(env.actions.filter(x=>x.endsWith('/login')).length,0)
+  assert.equal(env.records.get(saved.id).value.refresh,'fixture-secret-rotated')
+  assert.ok((await api('list'))[0].remember)
+  assert.doesNotMatch(JSON.stringify([a,b,c]),/fixture-secret|password|refresh_token/)
+})
+
+test('late 401 from old alert request cannot clear a renewed site', async () => {
+  const env = setup()
+  const incoming=Promise.withResolvers(), answer=Promise.withResolvers()
+  const {api,saved}=await running(env,{
+    async request(uri,key){
+      if(key.bearer!=='fixture-secret-first')return env.options.request(uri,key)
+      if(!uri.includes('upstream-errors'))return denied
+      incoming.resolve()
+      return answer.promise
+    }
+  })
+  const alert=api('alerts',saved)
+  await incoming.promise
+  assert.equal((await api('poll',saved)).users,0)
+  answer.resolve(denied)
+  assert.equal((await alert).authFailed,false)
+  assert.equal(env.actions.filter(x=>x.endsWith('/refresh')).length,1)
+  assert.equal(env.records.get(saved.id).value.refresh,'fixture-secret-rotated')
+  assert.ok((await api('list'))[0].authenticated)
+})
+
+test('in-flight GET expires locally: recover rather than permanently halt polling',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const env=setup({ttl:1})
+  const {api,saved}=await running(env,{
+    async request(uri,key){
+      if(key.bearer==='fixture-secret-first')now+=1100
+      return env.options.request(uri,key)
+    }
+  })
+  assert.equal((await api('poll',saved)).users,0)
+  assert.equal(env.actions.filter(x=>x.endsWith('/refresh')).length,1)
+})
+
+test('no renewal loops on repeated denial, challenge, explicit revocation or access-only grants',async()=>{
+  for(const kind of ['repeat','revoked','mfa','access-only','refused']){
+    const env=setup({refresh:kind!=='access-only'})
+    const {api,saved}=await running(env,{
+      async request(uri,key){
+        if(uri.endsWith('/me'))return ok(admin)
+        if(kind==='revoked')return {status:401,data:{reason:'session_revoked'}}
+        if(kind==='mfa')return {status:401,data:{data:{requires_2fa:true}}}
+        return denied
+      },
+      async authRequest(uri,body){
+        if(kind==='refused'&&uri.endsWith('/refresh')){env.actions.push(uri);return denied}
+        return env.options.authRequest(uri,body)
+      }
+    })
+    assert.equal((await api('poll',saved)).authFailed,true,kind)
+    assert.equal((await api('alerts',saved)).authFailed,true,kind)
+    assert.equal(env.actions.filter(x=>x.endsWith('/refresh')).length,
+      kind==='repeat'||kind==='refused'?1:0,kind)
+    assert.equal(env.records.size,0,kind)
+    assert.equal((await api('list'))[0].remember,false,kind)
+  }
+})
+
+test('transient recovery failures retain the grant and back off for alerts and polling',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const env=setup()
+  let count=0
+  const {api,saved}=await running(env,{
+    async request(uri,key){
+      return key.bearer==='fixture-secret-first'?denied:env.options.request(uri,key)
+    },
+    async authRequest(uri,body){
+      if(uri.endsWith('/refresh')&&++count===1)return {status:200,data:{code:429}}
+      return env.options.authRequest(uri,body)
+    }
+  })
+  const result=await api('alerts',saved)
+  assert.equal(result.authFailed,false)
+  assert.match(result.issue,/稍后重试/)
+  assert.equal((await api('poll',saved)).authFailed,false)
+  assert.equal(count,1)
+  assert.equal(env.records.size,1)
+  now+=31000
+  assert.equal((await api('poll',saved)).users,0)
+  assert.equal(count,2)
+})
+
+test('editor metadata write failure cannot erase an existing remembered grant',async()=>{
+  const env=setup()
+  let saves=0
+  const {api,saved}=await running(env,{
+    async save(profile){
+      if(++saves>1)throw Error('storage full')
+      return env.options.save(profile)
+    }
+  })
+  await assert.rejects(api('save',{...saved,name:'other'}))
+  assert.equal(env.records.size,1)
+  assert.equal((await createService(env.options)('poll',saved)).users,0)
+})
+
+test('locked refresh and role checks keep consent, require manual retry and enforce role recheck',async()=>{
+  for (const step of ['refresh','me']) for(const status of [200,423]){
+    const env=setup()
+    const saved=await env.initial()
+    let refreshes=0, checks=0, reads=0
+    const lock={status,data:{code:423}}
+    const api=createService({...env.options,
+      async authRequest(uri,body){
+        refreshes++
+        if(step==='refresh'&&refreshes===1)return lock
+        return env.options.authRequest(uri,body)
+      },
+      async request(uri,key){
+        if(uri.endsWith('/me')){
+          checks++
+          if(step==='me'&&checks===1)return lock
+        }else reads++
+        return env.options.request(uri,key)
+      }
+    })
+    const first=await api('poll',saved)
+    assert.equal(first.authFailed,false)
+    assert.equal(first.authenticated,false)
+    assert.match(first.issues[0],/423.*手动刷新/)
+    assert.equal((await api('list'))[0].remember,true)
+    assert.equal((await api('list'))[0].authenticated,false)
+    for(const op of ['alerts','poll','alerts']){
+      const got=await api(op,saved)
+      assert.equal(got.authFailed,false)
+      assert.match(op==='alerts'?got.issue:got.issues[0],/423/)
+    }
+    assert.equal(refreshes,1)
+    assert.equal(reads,0)
+    assert.equal(checks,step==='me'?1:0)
+    const frame=await api('poll',{id:saved.id,manual:true})
+    assert.ok(frame.authenticated)
+    assert.equal(frame.users,0)
+    assert.equal(refreshes,step==='me'?1:2)
+    assert.equal(checks,step==='me'?2:1)
+    assert.equal(env.records.get(saved.id).value.refresh,'fixture-secret-rotated')
+  }
+})
+
+test('locked operations do not invalidate a verified session or initiate any further login',async()=>{
+  const env=setup()
+  const saved=await env.initial()
+  const api=createService({...env.options,request:async (uri,key)=>uri.endsWith('/me')?
+    env.options.request(uri,key):{status:423}})
+  const frame=await api('poll',saved)
+  assert.equal(frame.authenticated,true)
+  assert.equal(frame.authFailed,false)
+  assert.equal(frame.users,null)
+  assert.equal(frame.issues.length,4)
+  assert.ok(frame.issues.every(s=>s.includes('423')))
+  const alert=await api('alerts',saved)
+  assert.match(alert.issue,/423/)
+  assert.equal(alert.authFailed,false)
+  assert.ok((await api('poll',{...saved,manual:true})).authenticated)
+  assert.equal(env.actions.filter(x=>x.endsWith('/refresh')).length,1)
+  assert.equal(env.records.size,1)
+})

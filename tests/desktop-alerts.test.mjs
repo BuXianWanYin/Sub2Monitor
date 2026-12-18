@@ -241,3 +241,15 @@ test('desktop IPC exposes only a remember preference and no session management c
     assert.doesNotMatch(ops, /session|refresh|bearer|credential|token/i);
   }
 });
+
+test('desktop site metadata boundary accepts group and explicit false, rejects unexpected fields', () => {
+  const [ok, invalid] = rendererResult('list', [
+    { id:'A', group:'East', starred:false, unexpected:'mock' },
+    { id:'B', group:'<script>', starred:'no' }
+  ])
+  assert.equal(ok.group, 'East')
+  assert.equal(ok.starred, false)
+  assert.equal(ok.unexpected, undefined)
+  assert.equal(invalid.group, undefined)
+  assert.equal(invalid.starred, undefined)
+})

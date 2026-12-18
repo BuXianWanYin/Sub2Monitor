@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createFeed,merge,localEvents,filteredRows,totals} from '../src/ui/alert-feed.mjs'
+import {createFeed,merge,localEvents,filteredRows,totals,coverageText} from '../src/ui/alert-feed.mjs'
 const state=(id,enabled=true)=>({site:{id,enabled},feed:createFeed(),frame:{minutes:5,e429:2000,e529:390}})
 test('hour horizon, duplicate IDs do not collide across sites; most recent 150',()=>{
  const a=state('a'),b=state('b'),now=4e6
@@ -32,4 +32,26 @@ test('local shortage and spike onsets, cooldown and recovery, idle samples',()=>
  push(250000,20,0);assert.equal(filteredRows([s],'','local',250000).length,4)
  s.site.enabled=false
  assert.equal(filteredRows([s],'','local',250000).length,0)
+})
+
+test('per-slot coverage never substitutes partial counts, including zero, expired and empty',()=>{
+ const a=state('a'),b=state('b'),offline=state('offline'),paused=state('paused',false)
+ offline.frame.authFailed=true
+ a.frame.e529=null;b.frame.e429=null
+ const list=[a,b,offline,paused]
+ const t=totals(list,5,true)
+ assert.deepEqual(t,{ok:0,online:2,count:3,coverage:[1,1],e429:null,e529:null})
+ assert.equal(coverageText(t,429),'1/2 在线站点')
+ assert.equal(coverageText(t,529),'1/2 在线站点')
+ b.frame.e429=0
+ a.frame.e429=0
+ const partial=totals(list,5,true)
+ assert.equal(partial.e429,0)
+ assert.equal(partial.e529,null)
+ assert.equal(coverageText(partial,429),'2/2 在线站点')
+ assert.equal(coverageText(partial,529),'1/2 在线站点')
+ b.frame.minutes=60
+ assert.deepEqual(totals(list,5,true).coverage,[1,0])
+ assert.deepEqual(totals([offline,paused],5,true),{ok:0,count:1,online:0,coverage:[0,0],e429:null,e529:null})
+ assert.equal(coverageText(totals([],5,true),429),'无在线站点')
 })

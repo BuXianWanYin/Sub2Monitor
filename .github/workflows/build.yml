@@ -1,26 +1,33 @@
 name: Build local clients
-on: workflow_dispatch
+on:
+  push:
+    branches: ['build/mobile-1.3.14']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "clients = both Mac architectures, iOS Simulator and Android, without Windows"
+        required: true
+        type: choice
+        default: clients
+        options: [clients, mac, ios, android, win]
+
 permissions:
   contents: read
+
 jobs:
-  build:
+  mac:
+    if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'mac'
+    name: macOS DMG and smoke (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - client: win
-            runner: windows-latest
-            files: release/*.exe
-          - client: mac
-            runner: macos-latest
-            files: release/*.dmg
-          - client: android
-            runner: ubuntu-latest
-            files: android/app/build/outputs/apk/debug/*.apk
-          - client: ios-simulator
-            runner: macos-latest
-            files: artifacts/iOS-simulator.zip
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,32 +38,182 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - if: matrix.client == 'win'
-        run: npm run dist:win
-      - if: matrix.client == 'mac'
-        run: npm run dist:mac
+      - name: Build locally signed development DMG (no Developer ID or notarization)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      - if: matrix.client == 'android'
-        uses: actions/setup-java@v4
+        run: npm run dist:mac -- --${{ matrix.arch }} --config.mac.identity=-
+      - name: Verify DMG and run packaged dashboard, widgets and notification tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          images=(release/*.dmg)
+          [[ "${#images[@]}" == 1 && -f "${images[0]}" ]]
+          dmg="${images[0]}"
+          hdiutil verify "$dmg"
+          mount=$(mktemp -d "$RUNNER_TEMP/monitor-dmg.XXXXXX")
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Sub2Monitor.app"
+          exe="$app/Contents/MacOS/Sub2Monitor"
+          test -x "$exe"
+          lipo -verify_arch "$(uname -m)" "$exe"
+          codesign --verify --deep --strict "$app"
+          mkdir -p artifacts
+          for mode in clean demo; do
+            flags=(--smoke-test)
+            if [[ "$mode" == demo ]]; then flags+=(--demo); fi
+            "$exe" "${flags[@]}"
+            node - "$mode" <<'NODE'
+          const assert = require('node:assert/strict')
+          const result = require('./artifacts/desktop-smoke.json')
+          assert.deepEqual(result, { ok: true, state: 'ready', platform: 'darwin',
+            demo: process.argv[2] === 'demo', isolated: true })
+          console.log(result)
+          NODE
+            mv artifacts/desktop-smoke.json "artifacts/mac-$mode.json"
+          done
+          (cd release && shasum -a 256 ./*.dmg > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-mac-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/SHA256SUMS
+            artifacts/mac-*.json
+          retention-days: 7
+
+  ios:
+    if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'ios'
+    name: iOS Simulator build and launch
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx --no-install cap sync ios
+      - name: Select an installed iPhone and build with Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sim=$(xcrun simctl list devices available -j | node -e '
+            const { devices } = JSON.parse(require("fs").readFileSync(0, "utf8"))
+            const runtimes = Object.keys(devices).filter(r => r.includes(".iOS-"))
+              .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+            const phone = runtimes.flatMap(r => devices[r])
+              .find(d => d.isAvailable && d.name.startsWith("iPhone"))
+            if (!phone) throw Error("No available iPhone simulator")
+            console.log(phone.udid)')
+          echo "SIM_UDID=$sim" >> "$GITHUB_ENV"
+          cmp dist/app.js ios/App/App/public/app.js
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Debug -destination "platform=iOS Simulator,id=$sim" \
+            -derivedDataPath "$RUNNER_TEMP/Derived" CODE_SIGNING_ALLOWED=NO build
+      - name: Install, launch, verify live process and capture simulator screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/Derived/Build/Products/Debug-iphonesimulator/App.app"
+          test -x "$app/App"
+          cmp dist/app.js "$app/public/app.js"
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          test "$bundle" = app.sub2monitor.mobile
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          trap 'xcrun simctl shutdown "$SIM_UDID"' EXIT
+          xcrun simctl install "$SIM_UDID" "$app"
+          running=$(xcrun simctl launch "$SIM_UDID" "$bundle")
+          echo "$running"
+          pid=${running##*: }
+          [[ "$pid" =~ ^[0-9]+$ ]]
+          sleep 12
+          ps -p "$pid" -o command= | grep -F 'App.app/App'
+          mkdir -p artifacts
+          xcrun simctl io "$SIM_UDID" screenshot artifacts/iOS-start.png
+          test -s artifacts/iOS-start.png
+          ditto -c -k --keepParent "$app" artifacts/iOS-simulator.zip
+          (cd artifacts && shasum -a 256 iOS-simulator.zip > iOS-SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-ios-simulator
+          if-no-files-found: error
+          path: |
+            artifacts/iOS-simulator.zip
+            artifacts/iOS-SHA256SUMS
+            artifacts/iOS-start.png
+          retention-days: 7
+
+  android:
+    if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'android'
+    name: Android debug APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - if: matrix.client == 'android'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx --no-install cap sync android
+      - name: Unit tests and debug build
+        working-directory: android
+        run: bash gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - name: Verify APK signature, app id and embedded client
+        shell: bash
         run: |
-          npm run build
-          npx cap sync android
-          cd android
-          bash gradlew :app:assembleDebug --no-daemon
-      - if: matrix.client == 'ios-simulator'
-        run: |
-          npm run build
-          npx cap sync ios
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath artifacts/Derived CODE_SIGNING_ALLOWED=NO build
-          ditto -c -k --keepParent artifacts/Derived/Build/Products/Debug-iphonesimulator/App.app artifacts/iOS-simulator.zip
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='app.sub2monitor.mobile'" "$RUNNER_TEMP/badging.txt"
+          unzip -p "$apk" assets/public/app.js | cmp - dist/app.js
+          cd "$(dirname "$apk")"
+          sha256sum app-debug.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Sub2Monitor-${{ matrix.client }}
+          name: Sub2Monitor-android
           if-no-files-found: error
-          path: ${{ matrix.files }}
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/SHA256SUMS
+          retention-days: 7
+
+  windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'win'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-win
+          if-no-files-found: error
+          path: release/*.exe
           retention-days: 7

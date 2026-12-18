@@ -1,3 +1,5 @@
+import {slots} from './error-options.mjs'
+import {readable} from './stats.mjs'
 // Only bounded summaries live in memory. Counters are never derived from the list.
 export function createFeed() {
   return { rows:[], last:null, low:null, jump:null, loading:false, due:0, issue:'', limited:false, checked:false }
@@ -35,26 +37,47 @@ export function localEvents(feed,frame,history,per) {
   }
   merge(feed,added,at)
 }
-export function filteredRows(stations,siteId,filter,now){
+export function filteredRows(stations,siteId,filter,now,selected=null){
   const out=[]
   for(const {site,feed} of stations){
     if(!site.enabled||siteId&&site.id!==siteId)continue
     for(const row of feed.rows){
       if(row.at<now-3600000)continue
       if(filter==='local'&&typeof row.code!=='string')continue
-      if(filter!=='local'&&filter!=='all'&&String(row.code)!==filter)continue
+      if(filter==='selected'&&typeof row.code!=='number')continue
+      if((filter==='all'||filter==='selected')&&selected&&typeof row.code==='number'&&!selected.includes(row.code))continue
+      if(!['local','all','selected'].includes(filter)&&String(row.code)!==filter)continue
       out.push({...row,site})
     }
   }
   return out.sort((a,b)=>b.at-a.at).slice(0,150)
 }
-export function totals(stations,minutes){
-  const out={e429:0,e529:0,ok:0,count:0}
-  for (const {site,frame} of stations) {
-    if(!site.enabled)continue
-    out.count++
-    if(frame?.minutes!==minutes||!Number.isFinite(frame.e429)||!Number.isFinite(frame.e529))continue
-    out.ok++;out.e429+=frame.e429;out.e529+=frame.e529
-  }
-  return out
+// Coverage is kept separately for every selected code.
+export function onlineErrors(online,minutes) {
+ const coverage=slots.map(()=>0),sums=slots.map(()=>0)
+ let ok=0
+ for(const {frame:f} of online){
+  if(f.minutes!==minutes)continue
+  let full=true
+  slots.forEach((slot,i)=>{
+   const n=f['e'+slot]
+   if(!Number.isSafeInteger(n)||n<0){full=false;return}
+   coverage[i]++;sums[i]+=n
+  })
+  if(full)ok++
+ }
+ const result={ok,online:online.length,coverage,e429:null,e529:null}
+ slots.forEach((slot,i)=>{
+   result['e'+slot]=online.length&&coverage[i]===online.length&&Number.isSafeInteger(sums[i])?sums[i]:null
+ })
+ return result
+}
+export function totals(stations,minutes,withCoverage=false){
+ const active=stations.filter(x=>x.site.enabled!==false)
+ const {online,coverage,...values}=onlineErrors(active.filter(x=>readable(x.frame)),minutes)
+ return {count:active.length,...values,...(withCoverage?{online,coverage}:{})}
+}
+export function coverageText(result,slot){
+ if(!result.online)return '无在线站点'
+ return result.coverage[slots.indexOf(slot)]+'/'+result.online+' 在线站点'
 }

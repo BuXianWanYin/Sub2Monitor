@@ -434,3 +434,56 @@ for (const platform of ['ios', 'android']) test(platform+' consented login, rest
   fixture.profile=null
   delete fixture.dispatch
 })
+
+for (const platform of ['ios','android']) test(platform+' optional metadata roundtrip without network', async () => {
+  fixture.platform = platform
+  fixture.installed = true
+  fixture.profile = null
+  fixture.records.clear()
+  fixture.calls = []
+  const run = await mobileBridge()
+  const [entry] = await run('save', { ...site, group:' West ', starred:true })
+  const restored = await mobileBridge()
+  const [previous] = await restored('list')
+  assert.equal(previous.group, 'West')
+  assert.equal(previous.starred, true)
+  await restored('save', { id:entry.id, starred:false })
+  assert.equal(fixture.profile.sites[0].starred, false)
+  assert.equal(fixture.profile.sites[0].group, 'West')
+  assert.equal(fixture.calls.length, 0)
+  fixture.profile = null
+})
+
+for(const platform of ['android','ios'])test(platform+' group rollup alone has a 30s native deadline and recovers without losing prices',async t=>{
+ fixture.profile=null;fixture.calls=[];fixture.platform=platform;fixture.installed=true
+ const start=Date.UTC(2026,11,18,3)
+ let now=start,n=0
+ t.mock.method(Date,'now',()=>now)
+ const ok=data=>({status:200,data:{code:0,data}})
+ fixture.http=async opt=>{
+  const url=opt.url
+  if(url.endsWith('/groups/usage-summary')){
+   assert.equal(opt.connectTimeout,30000);assert.equal(opt.readTimeout,30000)
+   if(++n===2)throw Object.assign(new Error('synthetic'),{code:-1001})
+   return ok([{group_id:17,today_cost:80,total_cost:80},{group_id:2,today_cost:20,total_cost:1020}])
+  }
+  assert.equal(opt.connectTimeout,8500);assert.equal(opt.readTimeout,8500)
+  if(url.endsWith('/stats'))return ok({today_actual_cost:100,total_actual_cost:1100,rpm:1,tpm:2,today_tokens:3})
+  if(url.endsWith('/user-concurrency'))return ok({enabled:true,user:{a:{current_in_use:1}}})
+  if(url.endsWith('/account-availability'))return ok({enabled:true,account:{}})
+  return ok({request_count_sla:1,sla:1,upstream_429_count:0,upstream_529_count:0,ttft:{avg_ms:1}})
+ }
+ const api=await mobileBridge()
+ const [{id}]=await api('save',site)
+ await api('setCostRule',{id,billingGroup:17,billingFactor:.22})
+ const poll=()=>api('poll',{id,minutes:5})
+ assert.equal((await poll()).today,37.6)
+ now+=61000
+ const cached=await poll()
+ assert.equal(cached.billingAt,start);assert.equal(cached.total,1037.6)
+ assert.match(cached.issues.join(''),/请求超时.*上次账单/)
+ now+=10000
+ assert.equal((await poll()).billingAt,now)
+ assert.equal(n,3)
+})
+

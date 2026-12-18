@@ -1,8 +1,14 @@
+import {defaults,codeList,listPath} from './codes.mjs'
 // One bounded, read-only list. No detail endpoints, arbitrary query or raw logs.
 // Explicit list scope: the server default can return zero rows despite nonzero counters.
-export const ALERT_PATH = '/api/v1/admin/ops/upstream-errors?page=1&page_size=50&time_range=1h&status_codes=429,529&sort_by=created_at&sort_order=desc&view=all'
+export const ALERT_PATH = listPath(defaults)
 
+export const RESTORE_PENDING = '恢复登录暂不可用，稍后重试。'
+export const RESTORE_LOCKED = '站点暂时锁定（HTTP 423），已保留授权，请稍后手动刷新。'
 const messages = {
+  recovering: RESTORE_PENDING,
+  locked: RESTORE_LOCKED,
+  alertLocked: '告警接口暂时锁定（HTTP 423）。',
   ok: '',
   auth: '告警认证已失效，请重新登录或更换受限管理 Key。',
   forbidden: '告警记录未授权，需要 ops.errors.read 权限。',
@@ -48,7 +54,7 @@ function empty(reason) {
   return { items: [], issue: messages[reason], limited: false, authFailed: reason === 'auth' }
 }
 
-function onlyList(page, now) {
+function onlyList(page, now, codes) {
   if (!Array.isArray(page?.items)) return empty('unsupported')
   const items = [], seen = new Set()
   for (const row of page.items.slice(0, 50)) {
@@ -57,12 +63,12 @@ function onlyList(page, now) {
     const at = timestamp(row.created_at)
     // Sub2API's list projects COALESCE(upstream_status_code, status_code).
     const raw = row.upstream_status_code ?? row.status_code
-    const code = raw === '429' || raw === '529' ? Number(raw) : raw
-    if (at === null || at < now - 3600000 || at > now + 30000 || (code !== 429 && code !== 529)) continue
+    const code = typeof raw==='string' && /^[45]\d\d$/.test(raw) ? Number(raw) : raw
+    if (at === null || at < now - 3600000 || at > now + 30000 || !codes.includes(code)) continue
     seen.add(id)
     items.push({ id, at, code, account: cleanAccount(row.account_name) })
   }
-  if(page.items.length&&!items.length)return empty('filtered')
+  if(page.items.length&&!items.length&&codes.length>1)return empty('filtered')
   items.sort((a, b) => b.at - a.at)
   const limited = page.items.length > 50 || page.total > 50 || page.pages > 1 ||
     (page.total == null && page.items.length === 50)
@@ -72,7 +78,7 @@ function onlyList(page, now) {
 export function createAlerts(request, auth, currentSite) {
   const pending = new WeakMap(), blocked = new WeakMap()
   const current = site => site.enabled && currentSite(site)
-  async function fetchList(site, session) {
+  async function fetchList(site, session, codes) {
     const identity = session || site
     const now = Date.now()
     const cooldown = blocked.get(identity)
@@ -83,36 +89,43 @@ export function createAlerts(request, auth, currentSite) {
       return empty(reason)
     }
     try {
-      const response = await request(site.url + ALERT_PATH, admin ? { bearer: session.token } : site.key)
+      const response = await request(site.url + listPath(codes), admin ? { bearer: session.token } : site.key)
       const status = response?.status === 200 ? response.data?.code : response?.status
       if (status === 401) {
-        if (admin) await auth.unauthorized(site, session)
+        if (admin) await auth.unauthorized(site, session, response)
         return fail('auth', 60000)
       }
       if (status === 403) return fail('forbidden', 300000)
+      if (status === 423) return fail('alertLocked', 60000)
       if (status === 404) return fail('missing', 300000)
       if (status === 429) return fail('rate', 60000)
       if (response?.status !== 200 || status !== 0)
         return fail(status >= 500 ? 'network' : 'unsupported', 30000)
-      return onlyList(response.data.data, now)
+      return onlyList(response.data.data, now,codes)
     } catch {
       return fail('network', 30000)
     }
   }
-  return async function alerts(site) {
+  return async function alerts(site, choice) {
+    const input=codeList(choice)
+    const codes=input.length?input:defaults
+    const key=[...codes].sort((a,b)=>a-b).join()
     if (!current(site)) return empty('inactive')
     const session = site.authMode === 'admin' ? auth.lookup(site.id, site.url) : null
     if (site.authMode === 'admin' && !session) return empty('auth')
     // The immutable site object changes on save/toggle. A response from an old
     // site, session or account must not appear after logout, pause or removal.
-    if (!pending.has(site)) {
-      const work = fetchList(site, session).finally(() => {
+    // Do not reuse a completed 401 from a previous access session after renewal.
+    if (pending.get(site)?.session !== session || pending.get(site)?.key !== key) {
+      const work = fetchList(site, session, codes).finally(() => {
         // Let simultaneous actions that just finished reading the profile join this frame.
-        setTimeout(() => pending.delete(site), 0)
+        setTimeout(() => {
+          if (pending.get(site)?.work === work) pending.delete(site)
+        }, 0)
       })
-      pending.set(site, work)
+      pending.set(site, {session, work,key})
     }
-    const result = await pending.get(site)
+    const result = await pending.get(site).work
     if (!current(site)) return empty('inactive')
     if (session && !auth.fresh(session)) return empty('auth')
     return result
