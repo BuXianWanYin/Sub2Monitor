@@ -1,0 +1,98 @@
+format_version: "17"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: other
+
+# Use the GitHub App over HTTPS. Select apple in Run Build; no push/PR triggers.
+trigger_map: []
+meta:
+  bitrise.io:
+    stack: osx-xcode-latest-stable
+    machine_type_id: g2.mac.medium
+tools:
+  nodejs: "24:latest"
+
+workflows:
+  apple:
+    title: macOS and iOS (Simulator test + unsigned IPA)
+    envs:
+    - SUB2_TARGET: apple
+    after_run: [_build]
+  mac:
+    title: macOS only
+    envs:
+    - SUB2_TARGET: mac
+    after_run: [_build]
+  ios:
+    title: iOS (Simulator test + unsigned IPA)
+    envs:
+    - SUB2_TARGET: ios
+    after_run: [_build]
+
+  _build:
+    steps:
+    - git-clone@8.5.4: {}
+    - script@1.2.1:
+        title: Install locked dependencies and run shared tests
+        inputs:
+        - content: |-
+            #!/bin/bash
+            set -euo pipefail
+            cd "$BITRISE_SOURCE_DIR"
+            node -e 'require("node:assert/strict").equal(process.versions.node.split(".")[0], "24")'
+            npm ci --no-audit --no-fund
+            npm test
+    - script@1.2.1:
+        title: Build and smoke test selected targets independently
+        inputs:
+        - content: |-
+            #!/bin/bash
+            set -euo pipefail
+            cd "$BITRISE_SOURCE_DIR"
+            case "$SUB2_TARGET" in apple|mac|ios) ;; *) exit 2 ;; esac
+            mac_status=0
+            ios_status=0
+            if [[ "$SUB2_TARGET" != ios ]]; then
+              bash ci/bitrise-mac.sh || mac_status=$?
+              echo "macOS exit: $mac_status"
+            fi
+            if [[ "$SUB2_TARGET" != mac ]]; then
+              # Capture the first failure without suppressing errexit inside the subshell.
+              set +e
+              (
+                set -e
+                npm run sync
+                npm run check:mobile
+                bash ci/bitrise-ios.sh
+
+                # Deploy v3 parses .ipa files as installable and requires a provisioning
+                # profile. Publish the unsigned IPA and its checksum as one private ZIP.
+                stage=$(mktemp -d "${BITRISE_DEPLOY_DIR:?}/.unsigned.XXXXXXXX")
+                trap 'rm -rf "$stage"' EXIT
+                BITRISE_DEPLOY_DIR="$stage" bash ci/bitrise-ipa.sh
+                version=$(node -p 'require("./package.json").version')
+                name="Sub2Monitor-$version-ios-arm64-unsigned"
+                (
+                  cd "$stage"
+                  test -s "$name.ipa"
+                  test -s iOS-SHA256SUMS
+                  shasum -a 256 -c iOS-SHA256SUMS
+                  zip -q -0 "$name.zip" "$name.ipa" iOS-SHA256SUMS
+                  unzip -tq "$name.zip"
+                )
+                mv "$stage/$name.zip" "$BITRISE_DEPLOY_DIR/"
+              )
+              ios_status=$?
+              set -e
+              echo "iOS exit: $ios_status"
+            fi
+            if (( mac_status )); then exit "$mac_status"; fi
+            exit "$ios_status"
+    - deploy-to-bitrise-io@3.0.0:
+        title: Upload verified outputs privately, including partial successes
+        is_always_run: true
+        inputs:
+        - deploy_path: "$BITRISE_DEPLOY_DIR"
+        - is_enable_public_page: "false"
+        - notify_user_groups: "none"
+        - always_notify_user_groups: "none"
+        - notify_email_list: ""
