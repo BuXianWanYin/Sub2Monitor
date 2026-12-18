@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Sub2Monitor · 全站监控</title>
+<link rel="icon" href="icon.png"><link rel="stylesheet" href="styles.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<main id="app">
+ <header class="glass">
+  <div id="title"><img alt="" src="icon.png"><h1>全站监控</h1><span id="online"></span><div class="grow"></div><div id="tools"></div></div>
+  <div id="summary"></div>
+ </header>
+ <section id="strip"><button id="manage"></button><span id="demo"></span><div class="grow"></div><button id="period"></button></section>
+ <section id="cards"></section>
+ <div id="feedGrip" role="separator" aria-label="调整告警高度" tabindex="0" aria-valuemin="127" hidden></div>
+ <section id="alerts" class="glass" hidden>
+  <div class="feedbar">
+   <button id="feedToggle" aria-expanded="true"><b>告警记录</b><span id="foldFeed"></span><span class="grow"></span><span id="feedCounts"></span></button>
+   <button id="feedInfo" title="告警来源与同步状态" aria-label="告警来源与同步状态"></button>
+  </div>
+  <div class="feed-body">
+   <div class="filters"><button id="logSite"></button><button data-act="filter" data-filter="all">全部</button><button data-act="filter" data-filter="429">429</button><button data-act="filter" data-filter="529">529</button><button data-act="filter" data-filter="local">并发 / 容量</button></div>
+   <button id="logNote" hidden></button>
+   <div id="events" tabindex="0" aria-label="最近一小时告警"></div>
+  </div>
+ </section>
+ <footer class="glass"><span id="stamp">准备就绪</span><div class="grow"></div><button id="refresh"></button></footer>
+</main>
+<dialog id="modal"></dialog><div id="snack" role="status"></div>
+</body></html>

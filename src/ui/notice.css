@@ -1,0 +1,36 @@
+*{box-sizing:border-box}
+html,body{background:transparent;margin:0;overflow:hidden;user-select:none;font:13px "Segoe UI Variable Text","PingFang SC","Microsoft YaHei UI",sans-serif;color:#142035}
+body{padding:3px 5px 7px}
+main{background:linear-gradient(115deg,#f9fbfff8 5%,#eff3fff5 55%,#fff8f3f5);box-shadow:inset 0 1px 0 white,0 2px 6px #2232531a;border-radius:19px;overflow:hidden;cursor:pointer;padding:2px 13px 5px}
+header,.item{display:flex;gap:8px;align-items:center}
+header{height:41px}
+img{width:22px;height:22px}
+header b{font-size:14px}
+header span{margin-left:auto;font-size:11.5px;color:#56657d}
+button{cursor:pointer;border:none;background:none;color:#54627b;font:20px/1 sans-serif;width:24px;height:24px;border-radius:8px;margin-right:-4px}
+button:hover{background:#dfe6f7}
+.item{border-top:1px solid #25325214;height:43px}
+.item strong,.item span{flex-shrink:0;font-size:11.5px;line-height:22px;border-radius:7px;text-align:center;padding:0 7px;font-weight:650}
+.item strong{background:color-mix(in srgb,var(--site) 13%,white);color:color-mix(in srgb,var(--site),#11273f 27%);max-width:75px}
+.item span{color:#ab5009;background:#ffedd9}
+.item span[data-code="529"]{color:#6b32cb;background:#ebe4ff}
+.item span[data-code="容量"],.item span[data-code="突增"]{color:#c43242;background:#ffe1e7}
+.item strong,.item b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item b{font-size:13px;font-weight:600}
+.item:after{content:"›";margin-left:auto;color:#7585a0;font:18px sans-serif}
+
+#accounts{margin-left:0;color:#516586;font-size:11px}
+#time{margin-left:auto}
+section{max-height:129px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c4cfe1 transparent}
+.named section{max-height:168px}
+.named .item{height:56px}
+.named .item:has(.copy):after{display:none}
+.item .body{flex:1;min-width:0;display:grid;gap:2px}
+.item .body b{display:block;min-width:0}
+.item small{font-size:11.5px;line-height:16px;color:#586983;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.item .copy{flex:none;display:flex;gap:4px;align-items:center;justify-content:center;width:58px;height:28px;line-height:1;margin:0;padding:0 3px;white-space:nowrap;
+ border-radius:8px;color:#2359da;background:#e2eaff;font-family:inherit;font-size:12px;font-weight:600}
+.item .copy:hover{background:#d5e3ff}
+.item .copy.success{color:#008461;background:#ddf7ed}
+.item .copy:active{transform:scale(.97)}
+@media(max-width:340px){.item{gap:5px}.item strong{max-width:48px}.item .copy{width:49px}.item .body b{font-size:12px}}

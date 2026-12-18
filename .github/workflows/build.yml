@@ -1,0 +1,62 @@
+name: Build local clients
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - client: win
+            runner: windows-latest
+            files: release/*.exe
+          - client: mac
+            runner: macos-latest
+            files: release/*.dmg
+          - client: android
+            runner: ubuntu-latest
+            files: android/app/build/outputs/apk/debug/*.apk
+          - client: ios-simulator
+            runner: macos-latest
+            files: artifacts/iOS-simulator.zip
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - if: matrix.client == 'win'
+        run: npm run dist:win
+      - if: matrix.client == 'mac'
+        run: npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - if: matrix.client == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: matrix.client == 'android'
+        run: |
+          npm run build
+          npx cap sync android
+          cd android
+          bash gradlew :app:assembleDebug --no-daemon
+      - if: matrix.client == 'ios-simulator'
+        run: |
+          npm run build
+          npx cap sync ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath artifacts/Derived CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent artifacts/Derived/Build/Products/Debug-iphonesimulator/App.app artifacts/iOS-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-${{ matrix.client }}
+          if-no-files-found: error
+          path: ${{ matrix.files }}
+          retention-days: 7

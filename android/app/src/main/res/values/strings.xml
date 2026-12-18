@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sub2Monitor</string>
+    <string name="title_activity_main">Sub2Monitor</string>
+    <string name="package_name">app.sub2monitor.mobile</string>
+    <string name="custom_url_scheme">app.sub2monitor.mobile</string>
+</resources>
