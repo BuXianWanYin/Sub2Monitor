@@ -25,17 +25,49 @@ xcrun --sdk iphonesimulator --show-sdk-version
 test -f ios/App/CapApp-SPM/Package.swift
 test -f node_modules/@aparajita/capacitor-secure-storage/Package.swift
 cmp dist/app.js ios/App/App/public/app.js
+# Test the same Codable type linked by both targets without opening an App Group.
+cat > "$work/main.swift" <<'SWIFT'
+import Foundation
+let now = Date(timeIntervalSince1970: 1800000000)
+let sample: [String: Any] = [
+    "online": 1, "total": 1, "at": 1800000000000, "minutes": 15, "points": [0, 4, 2],
+    "codes": [429, 529], "values": [4, NSNull()] as [Any], "coverage": [1, 0],
+    "limits": [2, NSNull()] as [Any], "extra": "discard-me"
+]
+var site = sample
+site["id"] = String(repeating: "a", count: 32)
+site["color"] = "#67aaff"
+site["name"] = "https://discard-me.invalid"
+func decode(_ sites: [[String: Any]]) throws -> WidgetData? {
+    var root = sample
+    root["sites"] = sites
+    return WidgetData.decode(try JSONSerialization.data(withJSONObject: root), now: now)
+}
+guard let first = try decode([site]) else { fatalError("Valid sample rejected") }
+let stored = try JSONEncoder().encode(first)
+precondition(!String(decoding: stored, as: UTF8.self).contains("discard-me"))
+guard let second = WidgetData.decode(stored, now: now) else { fatalError("Round trip failed") }
+precondition(second.sites.count == 1 && second.summary.values == [4, nil])
+let duplicate = try decode([site, site])
+precondition(duplicate == nil)
+site["points"] = Array(repeating: 0, count: 73)
+let oversized = try decode([site])
+precondition(oversized == nil)
+print("PASS: shared widget model round trip, redaction and bounds.")
+SWIFT
+xcrun --sdk macosx swiftc ios/App/Shared/WidgetData.swift "$work/main.swift" -o "$work/check-widget-data"
+"$work/check-widget-data"
 xcrun simctl list -j > "$work/simulators.json"
 choice=$(node - "$work/simulators.json" <<'NODE'
 const {runtimes,devices}=require(process.argv[2])
-const list=runtimes.filter(r=>r.isAvailable&&r.identifier.includes('.iOS-')&&parseInt(r.version,10)>=15)
+const list=runtimes.filter(r=>r.isAvailable&&r.identifier.includes('.iOS-')&&parseInt(r.version,10)>=17)
   .sort((a,b)=>b.version.localeCompare(a.version,'en',{numeric:true}))
 for(const r of list){
   const fromDevices=devices[r.identifier]?.find(d=>d.isAvailable&&d.deviceTypeIdentifier?.includes('.iPhone-'))
   const phone=fromDevices?.deviceTypeIdentifier||r.supportedDeviceTypes?.find(d=>d.identifier?.includes('.iPhone-'))?.identifier
   if(phone){ console.log(phone+' '+r.identifier);process.exit(0) }
 }
-throw Error('No available iPhone runtime: select a Bitrise stack with iOS Simulators.')
+throw Error('No iPhone runtime: select a stack with iOS 17+ Simulators for the WidgetKit extension.')
 NODE
 )
 read -r phone runtime <<< "$choice"
@@ -55,6 +87,7 @@ bundle=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
 [[ $(plutil -extract DTPlatformName raw -o - "$app/Info.plist") == iphonesimulator ]]
 lipo "$app/App" -verify_arch arm64
 codesign --verify --deep "$app"
+bash ci/verify-ios-widget.sh "$app" iphonesimulator
 cmp dist/app.js "$app/public/app.js"
 xcrun simctl bootstatus "$sim" -b
 xcrun simctl install "$sim" "$app"
@@ -87,5 +120,5 @@ for round in 1 2 3; do
   if [[ $round == 3 ]]; then echo 'Check iOS-start.png: dashboard text not recognized.' >&2; exit 1; fi
 done
 ps -p "$pid" -o command= | grep -F '/App.app/App' >/dev/null
-printf 'PASS: %s %s, %s %s, Simulator arm64\napp.js matches dist; installed, launched, dashboard OCR and process liveness passed.\n' \
+printf 'PASS: %s %s, %s %s, Simulator arm64\nEmbedded MonitorWidget.appex verified; app.js matches dist; installed, launched, dashboard OCR and process liveness passed.\n' \
   "$bundle" "$version" "$phone" "$runtime" | tee "$out/ios-smoke.txt"

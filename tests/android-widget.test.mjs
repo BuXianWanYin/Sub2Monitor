@@ -8,7 +8,7 @@ const read = f => readFile(new URL('../' + f, import.meta.url), 'utf8')
 const code = (await read('src/mobile/android-widget.mjs'))
   .replace(/^import .*? from '@capacitor\/core'/m, '')
   .replace(/^import .*? from '[.][.]\/core\/codes[.]mjs'/m, '')
-  .replace('export async function syncAndroidWidget', 'async function syncAndroidWidget')
+  .replace('export async function syncHomeWidget', 'async function syncHomeWidget')
 const at = 1800000000000
 const sample = { at, online: 3, total: 3, minutes: 5, users: 401, available: 17, need: 21, e429: 8, e529: 1 }
 function fixture(platform = 'android', enabled = true) {
@@ -30,7 +30,7 @@ function fixture(platform = 'android', enabled = true) {
       } }
     }
   }
-  const send = runInNewContext(code + '\nsyncAndroidWidget', context)
+  const send = runInNewContext(code + '\nsyncHomeWidget', context)
   return { send, writes, fail: v => { faulty = v } }
 }
 
@@ -54,8 +54,11 @@ test('Android widget: missing vs zero; invalid range, future and stale snapshots
   }
 })
 
-test('Android widget: no web/iOS traffic; retry after launcher error', async () => {
-  for (const item of [fixture('ios'),fixture('web'),fixture('android',false)]) {
+test('Native widget: both platforms, no web/absent plugin traffic; retry after launcher error', async () => {
+  const ios=fixture('ios')
+  assert.equal(await ios.send(sample),true)
+  assert.deepEqual(ios.writes,[sample])
+  for (const item of [fixture('ios',false),fixture('web'),fixture('android',false)]) {
     assert.equal(await item.send(sample), false)
     assert.equal(item.writes.length, 0)
   }
@@ -142,3 +145,44 @@ test('Android widget: static RemoteViews fit four paired cells, paging remains l
   assert.match(view,/view\.setViewVisibility\(CELLS\[slot\]/)
 })
 
+test('Android widget: four resizable providers share explicit per-instance configuration', async () => {
+  const root = 'android/app/src/main/'
+  const manifest = await read(root+'AndroidManifest.xml')
+  assert.match(manifest,/android:name="\.WidgetConfigureActivity"/)
+  const main = root+'java/app/sub2monitor/mobile/'
+  const provider = await read(main+'MonitorWidgetProvider.java')
+  const settings = await read(main+'WidgetConfigureActivity.java')
+  for(const [prefix,suffix,w,h] of [['Small','_small',2,2],['','',4,2],['Large','_large',4,4],['Wide','_wide',8,4]]) {
+    const receiver = prefix+'MonitorWidgetProvider'
+    const info = 'monitor_widget_info'+suffix
+    const xml = await read(root+'res/xml/'+info+'.xml')
+    const entry = manifest.match(/<receiver[\s\S]*?<\/receiver>/g).find(s=>s.includes('android:name=".'+receiver+'"'))
+    assert.ok(entry?.includes('@xml/'+info+'"') && entry.includes('android:exported="false"'))
+    assert.ok(xml.includes('android:targetCellWidth="'+w+'"') && xml.includes('android:targetCellHeight="'+h+'"'))
+    assert.match(xml,/android:configure="app\.sub2monitor\.mobile\.WidgetConfigureActivity"/)
+    assert.match(xml,/android:widgetFeatures="reconfigurable"/)
+    assert.match(xml,/android:resizeMode="horizontal\|vertical"/)
+    assert.match(xml,/android:updatePeriodMillis="0"/)
+    assert.ok(provider.includes(receiver+'.class'))
+  }
+  assert.match(settings,/getBoolean\("hide\." \+ id, true\)/)
+  assert.match(settings,/putString\("site\." \+ id, keys\.get/)
+  assert.match(provider,/WidgetConfigureActivity\.forget\(context, id\)/)
+  assert.match(provider,/Math\.min\(3, s\.sites\.size\(\)\)/)
+  assert.match(provider,/hero \? cost : ""/)
+  assert.match(provider,/summary \? cost : ""/)
+})
+
+test('Android widget: chart is based on actual points, with a translucent fill and hollow end', async () => {
+  const main = 'android/app/src/main/java/app/sub2monitor/mobile/'
+  const chart = await read(main+'WidgetChart.java')
+  assert.match(chart,/line\.cubicTo/)
+  assert.match(chart,/new LinearGradient/)
+  assert.match(chart,/PorterDuff\.Mode\.CLEAR/)
+  assert.match(chart,/if \(points\.length > 1\)/)
+  assert.doesNotMatch(chart,/Random|Math\.random/)
+  const bridge = await read(main+'MonitorWidgetPlugin.java')
+  assert.match(bridge,/WidgetSnapshot\.series\(numbers\(data, "points"\)\)/)
+  assert.match(bridge,/sites\.length\(\) > 64/)
+  assert.doesNotMatch(bridge,/getSharedPreferences|HttpURLConnection|AlarmManager|WorkManager/)
+})

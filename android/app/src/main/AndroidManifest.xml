@@ -27,6 +27,30 @@
 
         </activity>
 
+        <activity
+            android:name=".WidgetConfigureActivity"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar"
+            android:label="@string/widget_configure"
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".SmallMonitorWidgetProvider"
+            android:label="@string/widget_name_small"
+            android:icon="@drawable/widget_icon"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/monitor_widget_info_small" />
+        </receiver>
+
         <receiver
             android:name=".MonitorWidgetProvider"
             android:label="@string/widget_name"
@@ -38,6 +62,32 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/monitor_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".LargeMonitorWidgetProvider"
+            android:label="@string/widget_name_large"
+            android:icon="@drawable/widget_icon"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/monitor_widget_info_large" />
+        </receiver>
+
+        <receiver
+            android:name=".WideMonitorWidgetProvider"
+            android:label="@string/widget_name_wide"
+            android:icon="@drawable/widget_icon"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/monitor_widget_info_wide" />
         </receiver>
 
         <provider

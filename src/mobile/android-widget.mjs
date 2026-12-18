@@ -4,7 +4,7 @@ import {allowed, allowedCode, limitOf, slotsFor} from '../core/codes.mjs'
 // Explicit whitelist at both sides of the bridge. Never forward an entire site/frame.
 const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null
 
-function project(sample) {
+function counters(sample) {
   const { online, total, minutes, at } = sample ?? {}
   const age = Date.now() - count(at)
   if (!count(online) || !count(total) || online > total || total > 9999 ||
@@ -38,11 +38,40 @@ function project(sample) {
   }
 }
 
+const scalar=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isFinite(v)&&v>=0&&v<=max?v:null
+function details(row){
+  return {
+    rpm:count(row.rpm),tpm:count(row.tpm),tokens:count(row.tokens),today:scalar(row.today),
+    points:Array.isArray(row.points)&&row.points.length<=72&&row.points.every(n=>count(n)!=null)?row.points.slice():[]
+  }
+}
+function project(snapshot){
+  const root=counters(snapshot)
+  if(!root.at||!Array.isArray(snapshot.sites))return root
+  const sites=[],ids=new Set()
+  for(const row of snapshot.sites.slice(0,64)){
+    if(!row||typeof row.id!=='string'||!/^[0-9a-f]{32}$/.test(row.id)||ids.has(row.id)||
+        row.total!==1||row.minutes!==root.minutes)continue
+    const info=counters(row)
+    const sample=info.at?row:{}
+    const name=typeof row.name==='string'&&row.name.trim()&&row.name.length<=24&&
+      !/[@:/?=&\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]|adm_sc_|api[_-]?key|^sk[-_]|^bearer\b|\w+\.[a-z]{2,}\b|\d{8,}/i.test(row.name)
+      ?row.name.trim():'站点 '+(sites.length+1)
+    ids.add(row.id)
+    sites.push({
+      id:row.id,name,color:typeof row.color==='string'&&/^#[0-9a-f]{6}$/i.test(row.color)?row.color:'#087dff',
+      ...(info.at?info:{at:null,online:0,total:1,minutes:root.minutes,users:null,available:null,need:null}),
+      ...details(sample),cpu:scalar(sample.cpu,100),ram:scalar(sample.ram,100),sla:scalar(sample.sla,100),ttft:count(sample.ttft)
+    })
+  }
+  return {...root,...details(snapshot),sites}
+}
+
 let plugin, delivered, pending = Promise.resolve()
 
 // Serialize writes: a late response cannot repopulate a widget cleared by logout.
-export async function syncAndroidWidget(snapshot) {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return false
+export async function syncHomeWidget(snapshot) {
+  if (!Capacitor.isNativePlatform() || !['android','ios'].includes(Capacitor.getPlatform())) return false
   const payload = project(snapshot)
   pending = pending.then(async () => {
     try {

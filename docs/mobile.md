@@ -1,5 +1,7 @@
 # Sub2Monitor 移动端
 
+有关桌面小组件，见 [Android](android-widget.md) 和 [iPhone / iPad](ios-widget.md) 各自的配置与限制。
+
 共用 `src/ui` 界面及 `src/core/service.mjs` 的聚合逻辑。原生包装由 Capacitor 8 提供，应用 ID 为 `app.sub2monitor.mobile`。已存在 Android Gradle 工程和 iOS Swift Package Manager 工程，不要重复执行 `cap add`。
 
 ## 版本与兼容性

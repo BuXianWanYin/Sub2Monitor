@@ -2,7 +2,7 @@ import {prepareDialog} from './compat.mjs'
 import {slaTone,slaHint} from './stats.mjs'
 import {expandFrame} from '../core/frame-delta.mjs'
 import {billingDay} from '../core/group-cost.mjs'
-import {choices,setChoices,slots,slotCode,widgetOptions,projectErrors,hot,codeName,codesForRequest,popupItems,errorOptions} from './error-options.mjs'
+import {choices,setChoices,slots,slotCode,projectErrors,hot,codeName,codesForRequest,popupItems,errorOptions} from './error-options.mjs'
 import {renderPrism} from './prism.mjs'
 import {renderStations} from './stations.mjs'
 import {mark,buildSummary,textValue,bindReadings} from './ocean.mjs'
@@ -10,8 +10,9 @@ import {health,feedFailure} from './health.mjs'
 import {createPicker} from './widget-picker.mjs'
 import {selectHTML,installSelects} from './glass-select.mjs'
 import { boardCard, boardTable } from './board.mjs'
-import { layouts, resolveMode, order, makeWidget } from './layout.mjs'
-import { syncAndroidWidget } from '../mobile/android-widget.mjs'
+import { layouts, resolveMode, order } from './layout.mjs'
+import { createHomeSnapshot } from '../mobile/widget-snapshot.mjs'
+import { syncHomeWidget } from '../mobile/android-widget.mjs'
 import { webService } from '../web/pwa.mjs'
 import { takeNotice, aggregateFallback } from './notices.mjs'
 import releaseConfig from '../../updates.json'
@@ -781,12 +782,18 @@ const itemFor=site=>{
 }
 const picker=host?createPicker({host,modal,open,dismiss,inform,icon,head,
  read:()=>({list:active().map(itemFor),minutes:rangeMin,costs,preview})}):null
-let widgetTimer
+let widgetTimer,widgetReady=null
+const mobileSnapshot=!web&&!host?createHomeSnapshot():null
 function publishWidget(){
- clearTimeout(widgetTimer)
+ clearTimeout(widgetTimer);widgetTimer=0
  if(web)return
  if(host){if(!locked)picker.sync()}
- else if(!offline)syncAndroidWidget(preview||locked||!active().length?null:{...makeWidget(active().map(itemFor),rangeMin,false),...widgetOptions()}).catch(()=>{})
+ else if(!offline){
+  let packet=null
+  try{packet=mobileSnapshot(preview||locked?[]:active().map(itemFor),rangeMin,costs)}
+  catch{widgetReady=false;syncHomeWidget(null).catch(()=>{});return}
+  syncHomeWidget(packet).then(ok=>{widgetReady=ok}).catch(()=>{widgetReady=false})
+ }
 }
 let dirty=new Set(),boardTimer,primaryPending=false
 function queueBoard(site,supplement=false){
@@ -1098,6 +1105,7 @@ async function checkVersion(a){
 function settings(){
  open(head('设置')+'<div class="listbox">'+option('sites','站点管理','list')+option('add','添加站点','add')+
   option('views','布局与筛选','sliders')+(host?option('wide','切换宽屏 / 窄屏','list')+option('widgets','桌面挂件','pulse'):'')+
+  (!web&&!host&&!offline?option('home-widget','桌面小组件','pulse'):'')+
   option('privacy',costs?'隐藏消费金额':'显示消费金额',costs?'eye':'closed')+option('range','趋势范围 · '+range(rangeMin),'clock')+
   (!preview?option('preview','查看模拟数据','pulse'):!offline?option('real','退出演示','back'):'')+
   (active().length?option('records','告警记录','bell'):'')+
@@ -1321,6 +1329,12 @@ async function action(a,button){
   return
  }
  if(locked)return inform('请先解锁系统安全存储并重试。')
+ if(a==='home-widget'&&!web&&!host&&!offline){
+  const apple=window.Capacitor?.getPlatform?.()==='ios'
+  const hint=apple?'长按主屏幕空白处 → 编辑 → 添加小组件，搜索 Sub2Monitor。长按已添加的组件，选择「编辑小组件」。超大号需 iPad。':'长按桌面空白处 → 小组件 → Sub2Monitor，选择尺寸。使用组件的设置入口单独调整。超大号需要足够的桌面空间。'
+  const state=widgetReady===false?(apple?'共享空间不可用，请检查签名是否包含小组件扩展及 App Groups。':'暂时无法更新，请确认桌面支持小组件并打开应用刷新。'):preview?'演示数据不会发送到桌面。':'快照取自主应用前台采样，更新由系统调度。'
+  open(head('桌面小组件')+'<div class="panel"><p>'+hint+'</p><p>每个组件可独立选择全站或单站、隐藏消费。关闭主面板金额显示后，所有组件均不显示金额。</p><p class="notice">'+state+'</p></div>');return
+ }
  if(a==='privacy'){costs=!costs;persist('cost',costs);dismiss();draw();return}
  if(a==='preview'){dismiss();previewStart();return}
  if(a==='real'){dismiss();await reload();return}
@@ -1380,7 +1394,10 @@ document.addEventListener('click',e=>{
 $('#manage').dataset.act='sites';$('#period').dataset.act='range'
 window.addEventListener('resize',()=>{clearHints();cancelAnimationFrame(frameTimer);frameTimer=requestAnimationFrame(()=>{if(dashboardVisible){resizeFeed();showBoard();fit(app)}})})
 if(web)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();for(const s of active())fetchLog(s,dataFor(s))}})
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden){tick();for(const s of active())fetchLog(s,dataFor(s))}
+ else if(mobileSnapshot&&!offline&&widgetTimer)publishWidget()
+})
 async function init(){
  try{
   host?.onDashboardVisible?.(dashboardVisibility)

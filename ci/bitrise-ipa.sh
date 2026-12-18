@@ -37,6 +37,7 @@ verify_app() {
   platform=$(awk '$1 == "platform" {print $2}' <<< "$commands")
   [[ "$platform" == 2 || "$platform" == IOS ]] || fail 'Not an iOS device Mach-O.'
   [[ "$commands" != *LC_CODE_SIGNATURE* ]] || fail 'Signed executable.'
+  bash ci/verify-ios-widget.sh "$app" iphoneos
   [[ -s dist/app.js ]] && cmp dist/app.js "$app/public/app.js" || fail 'Stale or missing app.js.'
 }
 
@@ -59,4 +60,4 @@ verify_app "$work/restored/Payload/App.app"
 )
 mkdir -p "$BITRISE_DEPLOY_DIR"
 mv "$work/$archive" "$work/iOS-SHA256SUMS" "$BITRISE_DEPLOY_DIR/"
-echo "PASS: $archive (build $build), unsigned iphoneos arm64; Payload and app.js verified."
+echo "PASS: $archive (build $build), unsigned iphoneos arm64; Payload, MonitorWidget.appex and app.js verified."

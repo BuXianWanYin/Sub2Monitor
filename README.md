@@ -47,7 +47,7 @@
 设置 → 桌面挂件：默认纵向，支持横排、紧凑和独立窗口。组合挂件可和多站独立窗口并存，经典总览与横条在「更多布局」。筛选、排序和刷新间隔已改用键盘可操作的玻璃选择菜单。
 
 - 点「布局与筛选」选择自动、经典、网格、紧凑或表格，按名称和分组搜索、收藏置顶或只看异常。筛选只改变显示范围；暂停监听才移出汇总。宽屏可把告警放在右侧。
-- [Windows / macOS 桌面挂件](docs/widget.md) · [Android 桌面小组件](docs/android-widget.md) · [iPhone 网页版与访问控制](docs/web.md)
+- [Windows / macOS 桌面挂件](docs/widget.md) · [Android 桌面小组件](docs/android-widget.md) · [iPhone / iPad 小组件](docs/ios-widget.md) · [iPhone 网页版与访问控制](docs/web.md)
 - 以下下载示例以首个正式版 v1.0.0 为例，构建新版时请将版本号替换为实际文件名。
 
 ## 快速开始
@@ -134,6 +134,12 @@ npm run demo
 | Android / iOS | `npm run sync` → `npm run check:mobile` | 同步并校验原生工程，再用 `npm run open:android` 或 `npm run open:ios` 打开 |
 
 在 `main` 分支手动运行 [构建工作流](.github/workflows/build.yml) 时，选择 `clients` 可构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 和 iOS 未签名真机 IPA。推送到 `main` 不会自动构建，也不会创建 Release。仅手动选择 `win` 才会构建 Windows 版。
+
+### 原生桌面小组件 · 移动端 Build 27
+
+- **Android**：在系统小组件列表中选择小号、中号、大号、超大号。实际尺寸取决于桌面网格。点每个组件的「···」设置显示范围。
+- **iOS / iPadOS 17+**：在主屏幕添加 Sub2Monitor，长按「编辑小组件」。iPhone 支持小、中、大，超大仅在支持的 iPad 上可用。签名必须保留 WidgetKit 扩展和双方一致的 App Group，见[签名与验收](docs/ios-widget.md)。
+- 每个实例独立选择「全站」或一个站点，消费默认隐藏。主界面关闭金额会阻止新快照携带消费数值。组件使用前台采样而非后台轮询；参考卡片时间。不会向组件发送站点地址、账户、密码、令牌或告警原文。
 
 ### iOS 真机 IPA 构建与下载
 

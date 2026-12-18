@@ -3,15 +3,59 @@ package app.sub2monitor.mobile;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Arrays;
 
-/** A numeric-only, process-local view of the latest authorized foreground sample. */
+/** A process-local view of the latest authorized foreground sample. */
 final class WidgetSnapshot {
     static final long MAX_AGE_MS = 180000L;
     static final long CLOCK_SKEW_MS = 5000L;
     private static final long MAX_COUNT = 9007199254740991L;
     final long at, online, total, minutes;
     final long users, available, need, e429, e529;
+    static final class Site {
+        final String id, name;
+        final WidgetSnapshot sample; // null when the enabled site is offline
+
+        Site(String id, String name, WidgetSnapshot sample) {
+            this.id = id;
+            this.name = name;
+            this.sample = sample;
+        }
+
+        WidgetSnapshot fresh(long now) {
+            return sample != null && isFresh(now, sample.at) ? sample : null;
+        }
+    }
+
+    final List<Site> sites = new ArrayList<>();
+    long[] points = new long[0];
+    String color = "";
+    double today = -1;
+    long rpm = -1, tpm = -1, tokens = -1;
+
+    Site find(String id) {
+        for (Site site : sites) if (site.id.equals(id)) return site;
+        return null;
+    }
+
+    static long[] series(Object[] samples) {
+        if (samples.length > 72) return new long[0];
+        long[] out = new long[samples.length];
+        for (int i = 0; i < samples.length; i++) {
+            out[i] = count(samples[i]);
+            if (out[i] < 0) return new long[0];
+        }
+        return out;
+    }
+
+    static double cost(Object raw) {
+        if (!(raw instanceof Number)) return -1;
+        double d = ((Number) raw).doubleValue();
+        return d >= 0 && d <= MAX_COUNT ? d : -1;
+    }
+
     static final int PAGE_SIZE = 4;
     static final int MAX_CODES = 12;
     private int[] codes = {429, 529};

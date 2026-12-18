@@ -1,9 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_name">Sub2Monitor · 全站概览</string>
-    <string name="widget_description">查看上次采样的并发、可用账号及所选错误码统计，点击打开监控，超过四项可点页码切换。</string>
+    <string name="widget_name">中号 · 并发趋势</string>
+    <string name="widget_name_small">小号 · 即时并发</string>
+    <string name="widget_name_large">大号 · 监控看板</string>
+    <string name="widget_name_wide">超大 · 横向总览</string>
+    <string name="widget_description">选择全部站点或单站，查看并发趋势与可用账号。每张卡可独立隐藏消费。</string>
+    <string name="widget_configure">设置桌面组件</string>
+    <string name="widget_all">全部站点</string>
+    <string name="widget_choose">监控范围</string>
+    <string name="widget_no_sites">打开 Sub2Monitor 同步后，可点组件右上角「···」选择站点。</string>
+    <string name="widget_hide_cost">隐藏今日消费</string>
+    <string name="widget_save">保存</string>
+    <string name="widget_pending">所选站点待同步</string>
+    <string name="widget_offline">离线</string>
+    <string name="widget_wait">等待采样</string>
+    <string name="widget_trend">并发趋势</string>
+    <string name="widget_summary">总并发 %1$s</string>
+    <string name="widget_cost">今日 $%1$s</string>
+    <string name="widget_available">可用 %1$s / %2$s</string>
+    <string name="widget_traffic">RPM %1$s　TPM %2$s</string>
+    <string name="widget_tokens">今日 Token  %1$s</string>
+    <string name="widget_row_desc">%1$s，并发 %2$s，%3$s，%4$s</string>
     <string name="widget_title">全站监控</string>
-    <string name="widget_users_label">用户并发</string>
+    <string name="widget_users_label">并发</string>
     <string name="widget_capacity_label">可用 / 最低</string>
     <string name="widget_dash">—</string>
     <string name="widget_idle">待同步</string>
@@ -35,15 +54,18 @@
         <item name="android:autoSizeMaxTextSize">13sp</item>
     </style>
 
-    <color name="widget_bg_start">#F8F5F8FF</color>
-    <color name="widget_bg_end">#F8FFFAF6</color>
+    <color name="widget_bg_start">#DFFFFFFF</color>
+    <color name="widget_bg_end">#C5EAF0FE</color>
     <color name="widget_ink">#172543</color>
     <color name="widget_dim">#536680</color>
     <color name="widget_rule">#28425777</color>
     <color name="widget_good">#007752</color>
     <color name="widget_warn">#995003</color>
     <color name="widget_danger">#BA2C47</color>
-    <color name="widget_violet">#6735B4</color>
+    <color name="widget_edge">#D9FFFFFF</color>
+    <color name="widget_blue">#2069EB</color>
+    <color name="widget_green">#00967E</color>
+    <color name="widget_violet">#8452DD</color>
     <dimen name="widget_radius">20dp</dimen>
 
     <style name="WidgetTextBase">
