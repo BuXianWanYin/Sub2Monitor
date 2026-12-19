@@ -51,13 +51,13 @@
 
 ## 选哪个包？
 
-从 [GitHub Releases](https://github.com/BuXianWanYin/Sub2Monitor/releases/latest) 下载对应文件。每个文件都有同名 `.sha256`，也可使用 `SHA256SUMS` 一次核对全部文件。
+从 [GitHub Releases](https://github.com/BuXianWanYin/Sub2Monitor/releases/latest) 下载对应文件。每个文件都有同名 `.sha256`，首批文件也可使用 `SHA256SUMS` 核对，后补的 Android 正式版请用同名校验文件。
 
 | 系统 | 文件后缀 | 安装与挂件 |
 | --- | --- | --- |
 | Windows x64 | `win-x64.exe` | 便携版，未签名。设置 → 桌面挂件 |
 | macOS | `mac-arm64.dmg` / `mac-x64.dmg` | Apple 芯片选 arm64，Intel 选 x64。仅本地签名，未经 Apple 公证。挂件是客户端悬浮窗，不在系统组件库里 |
-| Android | `android-debug.apk` | 测试包。CI 调试签名可能与旧包不同，覆盖前先核对签名，不要直接卸载清数据 |
+| Android | [android-release.apk](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.14/Sub2Monitor-1.3.14-android-release.apk) | 正式签名版，使用同名 .sha256 核验。debug 为测试包，签名不同，切换前先备份配置 |
 | iPhone / iPad | `ios-arm64-unsigned.ipa` | 共用未签名真机包，需自行签名。保留 MonitorWidget 扩展、共享容器及钥匙串访问权限 |
 
 ## 快速开始
@@ -143,7 +143,7 @@ npm run demo
 | macOS | `npm run dist:mac` | 在 Mac 构建 DMG，发布签名与公证另行配置 |
 | Android / iOS | `npm run sync` → `npm run check:mobile` | 同步并校验原生工程，再用 `npm run open:android` 或 `npm run open:ios` 打开 |
 
-在 `main` 分支手动运行 [构建工作流](.github/workflows/build.yml) 时，选择 `clients` 可构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 和 iOS 未签名真机 IPA。推送到 `main` 不会自动构建，也不会创建 Release。仅手动选择 `win` 才会构建 Windows 版。
+在 `main` 分支手动运行 [构建工作流](.github/workflows/build.yml) 时，选择 `clients` 可构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 和 iOS 未签名真机 IPA。推送到 `main` 不会自动构建，也不会创建 Release。手动选择 `win` 可单独构建 Windows 版。推送版本标签会运行多端验证与发布流程，Android 正式包使用独立签名、另外上传。
 
 ## 手机与平板小组件
 
