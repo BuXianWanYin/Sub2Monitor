@@ -29,7 +29,7 @@ export function createWidgetControl({native, tick, refresh, openSite, changed, h
   }
   function openStation(event){
     const id=event?.id
-    if(!apple||!openSite||typeof id!=='string'||id.length!==32||!/^[a-f0-9]+$/.test(id))return
+    if(!openSite||typeof id!=='string'||id.length!==32||!/^[a-f0-9]+$/.test(id))return
     if(!allowed()){pendingSite=null;return}
     if(hidden()){pendingSite=id;requested=false;return}
     pendingSite=null
@@ -71,7 +71,7 @@ export function createWidgetControl({native, tick, refresh, openSite, changed, h
         await takeTap()
       }else{
         handles.push(await plugin.addListener('manualRefresh',event=>request(!apple&&event?.inPlace===true)))
-        if(apple&&openSite)handles.push(await plugin.addListener('openSite',openStation))
+        if(openSite)handles.push(await plugin.addListener('openSite',openStation))
       }
       if(!apple){
         handles.push(await plugin.addListener('monitorState',update))

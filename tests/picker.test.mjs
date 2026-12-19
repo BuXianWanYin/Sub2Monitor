@@ -119,3 +119,25 @@ test('no background frame for idle desktop; roster, startup, tray request and re
  assert.equal(received.length,8)
  assert.equal(received.at(-1).snapshot.today,null)
 })
+
+test('Mac capsule alone keeps aggregate frames active, without enabling regular windows',async()=>{
+ const sent=[]
+ let status={open:false,mode:'overview',ids:[],detached:[]}
+ const host={platform:'darwin',async invoke(_,args){
+   if(args.action==='capsule')status={...status,capsule:args.enabled}
+   sent.push(args)
+   return status
+ }}
+ const picker=createPicker({host,modal:{open:false},read:()=>({list:sample,costs:true,minutes:5,preview:false})})
+ await picker.init()
+ await picker.toggleCapsule()
+ assert.equal(picker.capsule,true)
+ picker.sync();await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(sent.at(-1).action,'sync')
+ assert.equal(sent.at(-1).snapshot.total,sample.length)
+ await picker.toggleCapsule()
+ assert.equal(sent.at(-1).enabled,false)
+ const count=sent.length
+ picker.sync();await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(sent.length,count)
+})

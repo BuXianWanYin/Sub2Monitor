@@ -13,7 +13,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
     <img src="docs/images/dashboard-light.png" width="960" alt="Sub2Monitor 演示面板：顶部汇总并发、容量和费用，左侧对比三个站点的趋势，右侧按时间列出告警">
   </picture>
-  <p><sub>v1.3.15 · 内置演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
+  <p><sub>v1.3.16 · 内置演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
 </div>
 
 Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) 管理接口。无需部署采集服务，也不需要 SSH 或数据库权限。客户端只读取监控数据，不修改站点调度或服务端账单。
@@ -24,15 +24,15 @@ Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) �
 
 ## 下载与安装
 
-[**v1.3.15 · 移动端 Build 37**](https://github.com/BuXianWanYin/Sub2Monitor/releases/tag/v1.3.15)　[版本记录](https://github.com/BuXianWanYin/Sub2Monitor/releases)　[SHA-256 校验清单](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/SHA256SUMS)
+[**v1.3.16 · 移动端 Build 38**](https://github.com/BuXianWanYin/Sub2Monitor/releases/tag/v1.3.16)　[版本记录](https://github.com/BuXianWanYin/Sub2Monitor/releases)　[SHA-256 校验清单](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/SHA256SUMS)
 
 | 系统 | 安装包 | 安装前须知 |
 | --- | --- | --- |
-| Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
-| macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
-| macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
-| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-android-release.apk) | 可覆盖升级 1.3.14 正式版。旧调试版签名不同，请先备份配置。 |
-| iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
+| Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
+| macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
+| macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
+| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-android-release.apk) | 可覆盖升级 1.3.15 正式版。旧调试版签名不同，请先备份配置。 |
+| iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
 
 <details>
 <summary>如何校验下载文件？</summary>
@@ -42,7 +42,7 @@ Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) �
 **Windows · PowerShell**
 
 ```powershell
-$file = 'Sub2Monitor-1.3.15-win-x64.exe'
+$file = 'Sub2Monitor-1.3.16-win-x64.exe'
 $expected = ((Get-Content "$file.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 不匹配'
@@ -53,7 +53,7 @@ if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
 **macOS · 终端**（以 Apple 芯片为例）
 
 ```sh
-shasum -a 256 -c Sub2Monitor-1.3.15-mac-arm64.dmg.sha256
+shasum -a 256 -c Sub2Monitor-1.3.16-mac-arm64.dmg.sha256
 ```
 
 </details>
@@ -81,9 +81,9 @@ shasum -a 256 -c Sub2Monitor-1.3.15-mac-arm64.dmg.sha256
 
 | 平台 | 添加方式 | 刷新行为 |
 | --- | --- | --- |
-| [Windows / macOS](docs/widget.md) | 设置 → 桌面挂件 | 总览与独立站点窗口可以同时开启。收起主窗口后仍按原间隔采样。 |
-| [Android](docs/android-widget.md) | 长按桌面 → 小组件 → Sub2Monitor | 默认随应用更新。可临时开启 10、30 或 60 秒后台采样，受省电策略和系统时限约束。 |
-| [iPhone / iPad](docs/ios-widget.md) | 长按主屏幕 → 添加小组件 → Sub2Monitor | 配置独立只读授权后，可在主屏点击刷新。未配置时只重读最近快照。实时活动不等于后台持续采样。 |
+| [Windows / macOS](docs/widget.md) | 设置 → 桌面挂件 | 总览与独立站点窗口可以同时开启。Mac 还可在设置中打开「顶部悬浮胶囊」。收起主窗口后仍按原间隔采样。 |
+| [Android](docs/android-widget.md) | 长按桌面 → 小组件 → Sub2Monitor | 配置独立只读授权后，点刷新箭头可留在桌面采样，无需开启高频刷新。可选 10、30 或 60 秒后台采样。 |
+| [iPhone / iPad](docs/ios-widget.md) | 长按主屏幕 → 添加小组件 → Sub2Monitor | 配置独立只读授权后，可在主屏点击刷新。未配置时只重读最近快照。支持的 iPhone 提供灵动岛，iPad 提供自适应锁屏实时活动。 |
 
 每个手机小组件可以独立选择全站或单站，也可以隐藏费用。主面板隐藏金额后，新的共享快照不再包含消费数值。
 

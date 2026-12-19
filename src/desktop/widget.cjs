@@ -74,6 +74,7 @@ function extraRows(mode,codeCount) {
 }
 function dimensions({mode,size}, count, codeCount=2) {
   const rows=extraRows(mode,codeCount);
+  if (mode==='capsule') return [376,54];
   if (mode==='bar') return sizes.bar[size];
   if (mode==='overview') {
     const [width,height]=sizes.card[size];
@@ -90,6 +91,11 @@ function dimensions({mode,size}, count, codeCount=2) {
 function bounds(pos, work, count=3, codeCount=2) {
   const [w,h] = dimensions(pos,count,codeCount);
   const width = Math.min(w,work.width), height = Math.min(h,work.height);
+  if(pos.mode==='capsule'){
+    // workArea is in display coordinates and excludes both the menu bar and dock.
+    const top = Math.min(6,work.height-height);
+    return {x:work.x+Math.floor((work.width-width)/2), y:work.y+top, width,height};
+  }
   const x = pos.x ?? work.x + work.width - width - 20;
   const y = pos.y ?? work.y + 20;
   return {
@@ -154,13 +160,20 @@ function entry(id, saved) {
   else if(pos.mode==='site')pos.mode='vertical';
   return {id,pos,wanted:saved?.open===true,win:null,ready:null,loaded:false,lastFrame:null,count:0};
 }
-function workspace(saved) {
+function workspace(saved,withCapsule) {
   const group=entry('',saved);
   const entries=new Map([['',group]]);
   for (const s of Array.isArray(saved?.detached)? saved.detached:[]) {
     if(validId(s?.id)) entries.set(s.id,entry(s.id,s));
   }
-  return {group,entries,ids:unique(saved?.ids),sites:new Map(),snapshot:widgetData('overview'),combined:null};
+  let capsule;
+  if(withCapsule){
+    // Not a selectable group mode: it can coexist with the group and all detached sites.
+    capsule=entry('',{open:saved?.capsule===true});
+    capsule.pos.mode='capsule';
+    entries.set('@capsule',capsule);
+  }
+  return {group,entries,capsule,ids:unique(saved?.ids),sites:new Map(),snapshot:widgetData('overview'),combined:null};
 }
 
 function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition, folder, showMain, openSettings, requestFrame, dashboardBounds, changed, smoke, platform = process.platform }) {
@@ -178,11 +191,12 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
       } catch {}
     }
   }
-  const live=workspace(saved), demo=workspace();
+  const mac=platform==='darwin';
+  const live=workspace(saved,mac), demo=workspace(null,mac);
   let ctx=live,disposed=false,timer,previous='',launchTail=null;
   const open=e=>!!e.win&&!e.win.isDestroyed();
   const separate=()=>[...ctx.entries.values()].filter(e=>e.id);
-  const status=()=>({open:open(ctx.group),mode:ctx.group.pos.mode,ids:[...ctx.ids],detached:separate().filter(open).map(e=>e.id)});
+  const status=()=>({...(ctx.capsule&&open(ctx.capsule)?{capsule:true}:{}),open:open(ctx.group),mode:ctx.group.pos.mode,ids:[...ctx.ids],detached:separate().filter(open).map(e=>e.id)});
   function notify(){
     if(disposed)return;
     const s=status(), next=JSON.stringify(s);
@@ -193,6 +207,7 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
     clearTimeout(timer);
     if(smoke)return;
     const data={...live.group.pos,open:live.group.wanted,ids:live.ids,detached:[]};
+    if(live.capsule)data.capsule=live.capsule.wanted;
     for(const e of live.entries.values()) if(e.id)data.detached.push({id:e.id,...e.pos,open:e.wanted});
     try {
       const tmp=file+'.tmp';
@@ -211,13 +226,17 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
   }
   function remember(e) {
     cancelMove(e);
-    if (!open(e) || e.win.isMinimized())return;
+    if (e.pos.mode==='capsule'||!open(e)||e.win.isMinimized())return;
     const {x,y}=e.win.getBounds();
     if(e.pos.x!==x || e.pos.y!==y){e.pos.x=x;e.pos.y=y;schedule()}
   }
   function geometry(e) {
     const {pos,count,codeCount}=e;
     const [width,height]=dimensions(pos,count,codeCount);
+    if(pos.mode==='capsule'){
+      const primary=screen.getPrimaryDisplay?.()??screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      return bounds(pos,primary.workArea);
+    }
     const fresh=pos.x===null||pos.y===null;
     const display=fresh ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) :
       screen.getDisplayMatching({x:pos.x,y:pos.y,width,height});
@@ -238,6 +257,7 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
     return ctx.ids.length ? ctx.ids.map(id=>ctx.sites.get(id)).filter(Boolean) : [...ctx.sites.values()];
   }
   function snapshotOf(e){
+    if(e===ctx.capsule)return ctx.snapshot;
     return e.id ? ctx.sites.get(e.id) : ctx.ids.length ? ctx.combined : ctx.snapshot;
   }
   // Only sanitized frame lengths influence sizing. Never persist these
@@ -252,7 +272,18 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
   function paint(e) {
     if(!open(e)||!e.loaded)return;
     const {mode,size,pinned}=e.pos;
-    const snapshot=snapshotOf(e);
+    let snapshot=snapshotOf(e);
+    if(e===ctx.capsule){
+      // All stations, no selected-site metadata, billing or alerts on this surface.
+      const {online,total,users,available,need,rpm,minutes,points,at}=snapshot;
+      snapshot={online,total,users,available,need,rpm,minutes,points,at};
+      const data={snapshot,mode,size,pinned,sites:noRows,filtered:false};
+      if(!sameDisplay(e.lastFrame,data)){
+        e.win.webContents.send('widget:frame',data);
+        e.lastFrame=data;
+      }
+      return;
+    }
     if(!snapshot)return;
     const count=e.id ? 1 : ctx.ids.length||ctx.sites.size;
     if(sizeChanged(e,count,snapshot))align(e);
@@ -284,7 +315,8 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
     }
     sizeChanged(e,e.id ? 1 : selected().length,snapshotOf(e));
     const local=e.win=new BrowserWindow({
-      ...geometry(e),title:'Sub2Monitor · 桌面挂件',show:false,
+      ...geometry(e),title:e===ctx.capsule?'Sub2Monitor · 顶部胶囊':'Sub2Monitor · 桌面挂件',show:false,
+      ...(e===ctx.capsule && {movable:false}),
       frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,
       // showInactive() leaves the window inactive by design. On macOS the
       // first click would otherwise activate it without operating the button.
@@ -352,7 +384,7 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
   }
   function intent(event,action) {
     const e=[...ctx.entries.values()].find(r=>isTrusted(event,r.win,url));
-    if(!e)return;
+    if(!e||e===ctx.capsule&&!['close','restore'].includes(action))return;
     switch(action){
       case 'restore':showMain();break;
       case 'settings':showMain();openSettings?.();break;
@@ -416,9 +448,15 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
       else close(ctx.group);
       return status();
     }
-    if(!['open','sync'].includes(arg?.action)||!Array.isArray(arg.sites)||
+    const island=mac&&arg?.action==='capsule'&&typeof arg.enabled==='boolean';
+    if((!island&&!['open','sync'].includes(arg?.action))||!Array.isArray(arg.sites)||
         (arg.action==='open'&&!modes.includes(arg.mode)))throw Error('Invalid widget action');
     refresh(arg);
+    if(island){
+      if(arg.enabled)ctx.capsule.wanted=true;
+      else close(ctx.capsule);
+      schedule();
+    }
     if(arg.action==='open'){
       if((arg.ids!=null&&(!Array.isArray(arg.ids)||!arg.ids.every(validId)))||
         ids.some(id=>!ctx.sites.has(id)))throw Error('请重新选择已启用的站点');
@@ -444,7 +482,7 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
       if(open(e)){
         paint(e);
         // Re-show a deliberately selected existing window without stealing focus.
-        if(!smoke&&arg.action==='open'&&(arg.mode==='site'?ids.includes(e.id):!e.id)){
+        if(!smoke&&arg.action==='open'&&(arg.mode==='site'?ids.includes(e.id):e===ctx.group)){
           if(!e.win.isVisible())e.win.showInactive();
           e.win.moveTop?.();
         }
@@ -483,6 +521,12 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
         const valid=await w.webContents.executeJavaScript(
           '(async()=>{for(let i=0;i<50;i++){if(document.body.dataset.mode==="'+mode+'"&&document.body.innerText.includes("1,234"))return true;await new Promise(r=>setTimeout(r,30))}return false})()');
         if(!valid)return false;
+      }
+      if(mac){
+        await invoke({action:'capsule',enabled:true,sites:[row],snapshot:row});
+        const ok=await ctx.capsule.win.webContents.executeJavaScript(
+          '(async()=>{for(let i=0;i<50;i++){if(document.body.dataset.mode==="capsule"&&document.body.innerText.includes("1,234")&&document.querySelector("#restore svg"))return true;await new Promise(r=>setTimeout(r,30))}return false})()');
+        if(!ok)return false;
       }
       return status().open&&status().detached.length===1;
     }finally{for(const e of ctx.entries.values())close(e)}

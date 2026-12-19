@@ -23,17 +23,22 @@ export function widgetPacket(list,minutes,costs,preview,status={},request={},bui
  if(config.codes.join()!=='429,529'||config.limits.some(Boolean)){
   for(const x of [snapshot,combined,...sites])Object.assign(x,config)
  }
- return {action,ids,preview,snapshot,combined,sites,...(action==='open'?{mode:validMode(request.mode)}:{})}
+ return {action,ids,preview,snapshot,combined,sites,...(action==='capsule'?{enabled:request.enabled===true}:{}),...(action==='open'?{mode:validMode(request.mode)}:{})}
 }
 
 export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
  let state={mode:'vertical',open:false,ids:[],detached:[]}
+ const mac=host.platform==='darwin'
  const build=createWidgetFrames()
 
  function status(next){
   if(!next||typeof next.open!=='boolean')return
-  state={open:next.open,mode:validMode(next.mode),ids:array(next.ids),detached:array(next.detached)}
-  if(!state.open&&!state.detached.length)build.clear()
+  state={capsule:mac&&next.capsule===true,open:next.open,mode:validMode(next.mode),ids:array(next.ids),detached:array(next.detached)}
+  if(!state.open&&!state.detached.length&&!state.capsule)build.clear()
+  if(mac&&modal.open){
+    const toggle=modal.querySelector('[data-act="capsule"]')
+    if(toggle)toggle.setAttribute('aria-checked',String(state.capsule))
+  }
   if(modal.open)modal.querySelector('#widgetPanel')?.refreshState?.()
 
  }
@@ -43,7 +48,7 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
  let lastRoster=null,inFlight=0,initialized=false
  async function send(request={},force=false){
   const {list,minutes,costs,preview}=read()
-  const idle=!state.open&&!state.detached.length&&!inFlight
+  const idle=!state.open&&!state.detached.length&&!state.capsule&&!inFlight
   if(!request.action&&!force&&idle&&lastRoster&&lastRoster.preview===preview&&
      lastRoster.costs===costs&&lastRoster.ids.length===list.length&&
      list.every((x,i)=>lastRoster.ids[i]===x.site.id))return
@@ -167,6 +172,11 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
    status(await host.invoke('widget',{action:'status'}).catch(()=>null))
   },
   show,
+  get capsule(){return !!state.capsule},
+  async toggleCapsule(){
+   if(!mac)return
+   status(await send({action:'capsule',enabled:!state.capsule}))
+  },
   sync(){
    initialized=true
    if(modal.open)modal.querySelector('#widgetPanel')?.refreshValues?.()

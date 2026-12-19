@@ -1003,56 +1003,85 @@ struct MonitorWidget: Widget {
     }
 }
 
-// Do not read WidgetData here. A Live Activity only receives the public,
-// aggregate projection from the app, even if a home widget shows amounts.
+// Live Activities receive aggregate-only data. Never load widget grants, site
+// names, costs or per-site snapshots from the shared container on a lock screen.
 private struct LiveSummary: View {
     let context: ActivityViewContext<MonitorActivityAttributes>
+    var island = false
 
     var body: some View {
         let state = context.state
-        HStack(spacing: 12) {
+        Group {
             if let stamp = state.sampledAt, !context.isStale {
-                reading("在线", "\(state.online)/\(state.total)")
-                reading("并发", compact(state.users))
-                reading("可用", compact(state.available))
-                VStack(alignment: .trailing, spacing: 2) {
-                    Sparkline(state: state).frame(height: 25)
-                    Text(stamp, style: .time).font(.caption2).foregroundStyle(.secondary)
-                }
-                .frame(minWidth: 52, maxWidth: 104)
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let stamp = state.sampledAt {
-                        Text("旧快照 · \(stamp, style: .time)").foregroundStyle(.orange)
-                    } else {
-                        Text("待同步")
+                ViewThatFits(in: .horizontal) {
+                    // Use the actual presentation width. An iPad can easily show
+                    // this activity in a narrow column rather than full screen.
+                    HStack(spacing: 12) {
+                        metrics
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Sparkline(state: state).frame(height: 30)
+                            Text(stamp, style: .time).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .frame(minWidth: 112, maxWidth: 192)
                     }
-                    Text("轻点打开应用，获取最新概览").font(.caption).foregroundStyle(.secondary)
+                    .frame(minWidth: 406)
+                    VStack(spacing: 6) {
+                        metrics
+                        HStack(spacing: 8) {
+                            Sparkline(state: state).frame(height: island ? 22 : 26)
+                            Text(stamp, style: .time).font(.caption2).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
                 }
-                Spacer(minLength: 0)
+            } else {
+                HStack(spacing: 9) {
+                    Image(systemName: "clock.badge.exclamationmark")
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let stamp = state.sampledAt {
+                            Text("旧快照 · \(stamp, style: .time)").foregroundStyle(.orange)
+                        } else {
+                            Text("待同步")
+                        }
+                        Text("轻点打开应用刷新").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
             }
         }
         .fontDesign(.rounded)
         .monospacedDigit()
         .lineLimit(1)
-        .minimumScaleFactor(0.65)
+        .minimumScaleFactor(0.62)
         .dynamicTypeSize(...DynamicTypeSize.large)
     }
 
-    private func reading(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title3.bold())
+    private var metrics: some View {
+        let state = context.state
+        return HStack(spacing: 8) {
+            reading("在线", "\(state.online)/\(state.total)",
+                    tint: state.online < state.total ? .orange : .mint)
+            reading("并发", compact(state.users), tint: .white)
+            reading("可用", compact(state.available), tint: .white)
+        }
+    }
+
+    private func reading(_ label: String, _ value: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(island ? .headline : .title3.bold()).foregroundStyle(tint)
             Text(label).font(.caption2).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label) \(value)")
     }
 }
 
 private struct MonitorLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MonitorActivityAttributes.self) { context in
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
                 HStack {
                     brand
                     Spacer(minLength: 4)
@@ -1060,8 +1089,8 @@ private struct MonitorLiveActivity: Widget {
                 }
                 LiveSummary(context: context)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .background(
                 LinearGradient(colors: [.mint.opacity(0.17), .blue.opacity(0.09), .purple.opacity(0.18)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -1071,34 +1100,47 @@ private struct MonitorLiveActivity: Widget {
             .activitySystemActionForegroundColor(.white)
             .widgetURL(refreshURL)
         } dynamicIsland: { context in
-            let stale = context.isStale || context.state.sampledAt == nil
+            let state = context.state
+            let stale = context.isStale || state.sampledAt == nil
+            let warning = stale || state.online < state.total
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    brand
+                    ViewThatFits(in: .horizontal) {
+                        brand.fixedSize()
+                        symbol(stale: stale, warning: warning)
+                    }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     RefreshControl()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    LiveSummary(context: context).padding(.horizontal, 6)
+                    LiveSummary(context: context, island: true)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
                 }
             } compactLeading: {
-                symbol(stale: stale)
+                if !warning && state.points.count >= 2 {
+                    Sparkline(state: state).frame(width: 32, height: 18)
+                } else {
+                    symbol(stale: stale, warning: warning)
+                }
             } compactTrailing: {
                 if stale {
-                    Text(context.state.sampledAt == nil ? "待同步" : "已过期")
+                    Text(state.sampledAt == nil ? "待同步" : "已过期")
                         .font(.caption2).foregroundStyle(.orange)
+                        .lineLimit(1).minimumScaleFactor(0.7)
                 } else {
-                    Text(compact(context.state.users))
+                    Text(compact(state.users))
                         .font(.caption.bold()).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.65)
-                        .accessibilityLabel("并发 \(compact(context.state.users))")
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(maxWidth: 46)
+                        .accessibilityLabel("并发 \(compact(state.users))")
                 }
             } minimal: {
-                symbol(stale: stale)
+                symbol(stale: stale, warning: warning)
             }
             .widgetURL(refreshURL)
-            .keylineTint(stale ? Color.orange : Color.mint)
+            .keylineTint(warning ? Color.orange : Color.mint)
         }
     }
 
@@ -1112,10 +1154,10 @@ private struct MonitorLiveActivity: Widget {
         .minimumScaleFactor(0.7)
     }
 
-    private func symbol(stale: Bool) -> some View {
-        Image(systemName: stale ? "arrow.clockwise" : "waveform.path.ecg")
-            .foregroundStyle(stale ? Color.orange : Color.mint)
-            .accessibilityLabel(stale ? "打开应用刷新" : "Sub2Monitor")
+    private func symbol(stale: Bool, warning: Bool) -> some View {
+        Image(systemName: stale ? "arrow.clockwise" : warning ? "exclamationmark.circle" : "waveform.path.ecg")
+            .foregroundStyle(warning ? Color.orange : Color.mint)
+            .accessibilityLabel(stale ? "打开应用刷新" : warning ? "部分站点离线" : "Sub2Monitor")
     }
 }
 

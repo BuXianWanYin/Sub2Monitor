@@ -19,7 +19,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Renders in-process snapshots only. No polling or account data in the provider. */
+/** Renders snapshots and forwards explicit taps. No polling or credentials here. */
 public class MonitorWidgetProvider extends AppWidgetProvider {
     static final String REFRESH = "app.sub2monitor.mobile.WIDGET_REFRESH";
     static final String IN_PLACE = "app.sub2monitor.mobile.WIDGET_IN_PLACE";
@@ -66,7 +66,14 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
 
     @Override public void onReceive(Context context, Intent intent) {
         if (IN_PLACE.equals(intent.getAction())) {
-            if (!MonitorWidgetPlugin.refreshInPlace()) rebind(context);
+            int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) {
+                // Older launcher snapshots used one shared foreground-service action.
+                // Never guess a station or start a network request from such a tap.
+                if (!MonitorWidgetPlugin.refreshInPlace()) rebind(context);
+            } else {
+                WidgetManualRefresh.request(context, id, goAsync());
+            }
             return;
         }
         if (!NEXT.equals(intent.getAction())) {
@@ -298,35 +305,39 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         return render(context, root, AppWidgetManager.INVALID_APPWIDGET_ID, 280, 150);
     }
 
+    static PendingIntent refreshAction(Context context, int id) {
+        Intent action = new Intent(context, MonitorWidgetProvider.class)
+                .setAction(IN_PLACE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        return PendingIntent.getBroadcast(context, id, action,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     static RemoteViews render(Context context, WidgetSnapshot root, int id, int width, int height) {
+        return render(context, root, id, width, height, WidgetManualRefresh.status(id));
+    }
+
+    static RemoteViews render(Context context, WidgetSnapshot root, int id, int width, int height, String statusText) {
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.monitor_widget);
+        String key = WidgetConfigureActivity.site(context, id);
+        boolean all = key.isEmpty();
         Intent open = new Intent(context, MainActivity.class)
                 .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent launch = PendingIntent.getActivity(context, 112,
+        if (!all) open.putExtra("widgetSite", key);
+        // Extras do not participate in PendingIntent identity. Use one request code per instance.
+        PendingIntent launch = PendingIntent.getActivity(context, id,
                 open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         view.setOnClickPendingIntent(R.id.widget_root, launch);
-        boolean inPlace = MonitorWidgetPlugin.canRefreshInPlace();
-        int refreshFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent refresh = inPlace
-                ? PendingIntent.getBroadcast(context, 113,
-                    new Intent(context, MonitorWidgetProvider.class).setAction(IN_PLACE), refreshFlags)
-                : PendingIntent.getActivity(context, 113, new Intent(context, MainActivity.class)
-                    .setAction(REFRESH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), refreshFlags);
-        view.setOnClickPendingIntent(R.id.widget_refresh, refresh);
-        view.setContentDescription(R.id.widget_refresh, context.getString(
-                inPlace ? R.string.widget_refresh_now : R.string.widget_refresh));
+        view.setOnClickPendingIntent(R.id.widget_refresh, refreshAction(context, id));
         Intent edit = new Intent(context, WidgetConfigureActivity.class)
                 .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         view.setOnClickPendingIntent(R.id.widget_configure, PendingIntent.getActivity(context, id,
                 edit, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
-        String key = WidgetConfigureActivity.site(context, id);
-        boolean all = key.isEmpty();
         long now = System.currentTimeMillis();
         if (root != null && !WidgetSnapshot.isFresh(now, root.at)) root = null;
-        WidgetSnapshot.Site site = root == null || all ? null : root.find(key);
+        WidgetSnapshot.Site site = all ? null : WidgetManualRefresh.individual(key, root);
         WidgetSnapshot s = all ? root : site == null ? null : site.fresh(now);
         boolean small = width < 235;
         boolean large = !small && height >= 200;
@@ -348,7 +359,22 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         boolean single = !small && !list && detail != null && height >= 110;
         boolean summary = list && (!wide || columns) && (large || !cost.isEmpty() || height >= 128);
 
+        boolean feedback = statusText != null && !statusText.isEmpty();
+        boolean busy = context.getString(R.string.widget_refresh_busy).equals(statusText);
+        boolean success = feedback && statusText.matches("[0-9]{2}:[0-9]{2}:[0-9]{2}");
         boolean logo = width >= 260;
+        show(view, R.id.widget_refresh_icon, !busy);
+        show(view, R.id.widget_progress, busy);
+        boolean tiny = width < 146;
+        text(view, R.id.widget_tiny_feedback, feedback && tiny ? statusText : "");
+        text(view, R.id.widget_feedback, feedback && !tiny ? statusText : "");
+        view.setTextColor(tiny ? R.id.widget_tiny_feedback : R.id.widget_feedback,
+                context.getColor(busy ? R.color.widget_blue : success ? R.color.widget_good : R.color.widget_warn));
+        view.setContentDescription(R.id.widget_refresh, feedback
+                ? context.getString(R.string.widget_refresh_status, statusText)
+                : context.getString(R.string.widget_refresh));
+        // Reuse the header, not the graph or value rows, while a note is visible.
+        show(view, R.id.widget_title, !small || !feedback);
         show(view, R.id.widget_logo, logo);
         view.setViewPadding(R.id.widget_title, logo ? Math.round(5 * context.getResources()
                 .getDisplayMetrics().density) : 0, 0, 0, 0);
@@ -358,9 +384,9 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         show(view, R.id.widget_empty, s == null);
         view.setTextViewText(R.id.widget_empty, context.getString(site != null && s == null
                 ? R.string.widget_offline : R.string.widget_launch));
-        show(view, R.id.widget_online, all && !small && s != null);
-        text(view, R.id.widget_small_token, small && width >= 146 ? token : "");
-        show(view, R.id.widget_time, !small && s != null);
+        show(view, R.id.widget_online, all && !small && s != null && !feedback);
+        text(view, R.id.widget_small_token, small && width >= 146 && !feedback ? token : "");
+        show(view, R.id.widget_time, !small && s != null && !feedback);
         boolean smallStamp = small && s != null && cost.isEmpty() && lifetime.isEmpty() && height >= 136;
         show(view, R.id.widget_small_time, smallStamp);
         show(view, R.id.widget_summary, summary);

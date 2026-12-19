@@ -6,7 +6,9 @@
     <string name="widget_name_wide">超大 · 横向总览</string>
     <string name="widget_description">查看全站或单站趋势，可隐藏消费。</string>
     <string name="widget_configure">设置桌面组件</string>
-    <string name="widget_refresh">打开应用并立即刷新</string>
+    <string name="widget_refresh">在桌面刷新</string>
+    <string name="widget_refresh_busy">刷新中</string>
+    <string name="widget_refresh_status">在桌面刷新，%1$s</string>
     <string name="widget_refresh_now">立即刷新桌面组件</string>
     <string name="monitor_channel">桌面组件刷新</string>
     <string name="monitor_title">桌面组件刷新中</string>

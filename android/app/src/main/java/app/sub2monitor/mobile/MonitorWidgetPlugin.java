@@ -54,12 +54,33 @@ public final class MonitorWidgetPlugin extends Plugin {
     }
 
     @Override protected void handleOnNewIntent(Intent intent) {
+        if (Intent.ACTION_MAIN.equals(intent.getAction())
+                && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            String id=intent.getStringExtra("widgetSite");
+            intent.removeExtra("widgetSite");
+            if(id!=null && id.matches("[a-f0-9]{32}"))
+                execute(() -> notifyListeners("openSite",new JSObject().put("id",id),true));
+        }
         // BridgeActivity also sends the initial intent here on a cold launch.
         if (MonitorWidgetProvider.REFRESH.equals(intent.getAction())
                 && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             intent.setAction(Intent.ACTION_MAIN);
             execute(() -> notifyListeners("manualRefresh", new JSObject(), true));
         }
+    }
+
+    @PluginMethod public void syncRefreshSites(PluginCall call) {
+        try {
+            JSONArray ids=WidgetGrants.sync(getContext().getApplicationContext(),call.getData());
+            call.resolve(new JSObject().put("ids",ids));
+        } catch(Exception error) { call.reject("组件配置同步失败"); }
+    }
+
+    @PluginMethod public void setRefreshKey(PluginCall call) {
+        try {
+            JSONArray ids=WidgetGrants.set(getContext().getApplicationContext(),call.getData());
+            call.resolve(new JSObject().put("ids",ids));
+        } catch(Exception error) { call.reject("组件授权保存失败"); }
     }
 
     @PluginMethod public void startMonitor(PluginCall call) {
@@ -248,7 +269,7 @@ public final class MonitorWidgetPlugin extends Plugin {
     public void publish(PluginCall call) {
         try {
             WidgetSnapshot snapshot = decode(call.getData(), System.currentTimeMillis());
-            MonitorWidgetProvider.publish(getContext().getApplicationContext(), snapshot);
+            WidgetManualRefresh.fromApp(getContext().getApplicationContext(), snapshot);
             call.resolve();
         } catch (RuntimeException ignored) {
             call.reject("桌面组件暂时无法更新。");

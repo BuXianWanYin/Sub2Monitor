@@ -104,7 +104,15 @@ final class LiveMonitor {
 
     func publish(_ state: State) async {
         latest = state
-        guard !active.isEmpty else { return }
+        // ActivityKit receives only the aggregate projection. A billing-only
+        // update has no visible delta on either the Island or the Lock Screen.
+        // Cancel any older queued sample if this one already matches the host.
+        let visible = active
+        guard !visible.isEmpty, visible.contains(where: { $0.content.state != state }) else {
+            pending?.cancel()
+            pending = nil
+            return
+        }
         if state.sampledAt == nil || DispatchTime.now() >= nextUpdate {
             await flush()
         } else if pending == nil {

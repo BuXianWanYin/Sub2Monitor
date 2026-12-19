@@ -17,6 +17,19 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class WidgetRenderingTest {
+    @Test public void refreshAlwaysUsesAnIndependentImmutableBroadcast() {
+        Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.app.PendingIntent first = MonitorWidgetProvider.refreshAction(c, 1000910);
+        android.app.PendingIntent other = MonitorWidgetProvider.refreshAction(c, 1000911);
+        assertNotEquals(first, other);
+        assertEquals(first, MonitorWidgetProvider.refreshAction(c, 1000910));
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            assertTrue(first.isBroadcast());
+            assertTrue(first.isImmutable());
+            assertFalse(first.isActivity());
+        }
+    }
+
     private static String allText(View v){
         StringBuilder out=new StringBuilder();
         if(v.getContentDescription()!=null)out.append(v.getContentDescription());
@@ -117,7 +130,8 @@ public class WidgetRenderingTest {
                     View refresh=v.findViewById(R.id.widget_refresh);
                     assertTrue(refresh.hasOnClickListeners());
                     assertEquals(c.getString(R.string.widget_refresh),refresh.getContentDescription());
-                    assertTrue(refresh.getWidth() >= Math.floor(dp*24));
+                    assertTrue(refresh.getWidth() >= Math.floor(dp*48));
+                    assertTrue(refresh.getHeight() >= Math.floor(dp*48));
                     assertTrue(refresh.getRight() <= v.findViewById(R.id.widget_configure).getLeft());
                     assertTrue(v.findViewById(R.id.widget_configure).hasOnClickListeners());
                     assertTrue(v.findViewById(R.id.widget_root).hasOnClickListeners());
@@ -156,6 +170,15 @@ public class WidgetRenderingTest {
                     if(id==b&&size[0]==332){
                         assertTrue(((TextView)v.findViewById(R.id.row_today_compact)).getText().toString().contains("55,124.63"));
                         assertTrue(((TextView)v.findViewById(R.id.row_lifetime_compact)).getText().toString().contains("290,693.83"));
+                    }
+                    for(String note:new String[]{"刷新中","请配置授权","12:34:56",""}){
+                        MonitorWidgetProvider.render(c,sample,id,size[0],size[1],note).reapply(c,v);
+                        assertEquals(note, ((TextView)v.findViewById(R.id.widget_feedback)).getText().toString());
+                        assertEquals(note.isEmpty()?View.GONE:View.VISIBLE,v.findViewById(R.id.widget_feedback).getVisibility());
+                        assertEquals("刷新中".equals(note)?View.VISIBLE:View.GONE,v.findViewById(R.id.widget_progress).getVisibility());
+                        assertEquals("刷新中".equals(note)?View.GONE:View.VISIBLE,v.findViewById(R.id.widget_refresh_icon).getVisibility());
+                        assertEquals(View.VISIBLE,v.findViewById(R.id.widget_body).getVisibility());
+                        assertTrue(v.findViewById(R.id.widget_refresh).getContentDescription().toString().contains(note));
                     }
                     // Check all text and content descriptions, including hidden views
                     // retained by launchers on theme, preference and account changes.

@@ -312,3 +312,21 @@ for(const mode of ['site','overview'])test(mode+' updates 2 → 4 → 1 → 12 �
   }
  }
 })
+
+test('Mac capsule displays total, online count, real sparkline and RPM; no expense or site label',()=>{
+ const {render,get,actions}=scenario()
+ render({...data,mode:'capsule'})
+ const card=get('restore')
+ assert.equal(get('body').dataset.mode,'capsule')
+ assert.match(card.textContent,/1,234/)
+ assert.match(card.textContent,/1\/1/)
+ assert.match(card.textContent,/5.5K/)
+ assert.doesNotMatch(card.textContent,/S2|消费|\$/)
+ const graph=card.children.find(x=>x.tag==='svg')
+ assert.ok(graph.children.some(c=>c.tag==='path'&&c.d?.includes('M')))
+ render({...data,mode:'capsule',snapshot:{...frame,users:null,points:[]}})
+ assert.match(card.textContent,/等待采样/)
+ card.onclick()
+ get('close').onclick()
+ assert.deepEqual(actions,['restore','close'])
+})

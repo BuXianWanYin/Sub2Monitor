@@ -8,7 +8,7 @@ const read = f => readFile(new URL('../' + f, import.meta.url), 'utf8')
 const code = (await read('src/mobile/android-widget.mjs'))
   .replace(/^import .*? from '@capacitor\/core'/m, '')
   .replace(/^import .*? from '[.][.]\/core\/codes[.]mjs'/m, '')
-  .replace('export function nativeWidget','function nativeWidget').replace('export async function syncHomeWidget', 'async function syncHomeWidget')
+  .replaceAll('export function ','function ').replace('export async function syncHomeWidget', 'async function syncHomeWidget')
 const at = 1800000000000
 const sample = { at, online: 3, total: 3, minutes: 5, users: 401, available: 17, need: 21, e429: 8, e529: 1 }
 function fixture(platform = 'android', enabled = true) {

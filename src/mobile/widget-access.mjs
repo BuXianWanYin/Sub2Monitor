@@ -1,16 +1,27 @@
+import {widgetIdentity} from './android-widget.mjs'
+import {pairOf,limitOf} from '../core/codes.mjs'
+
 // The extension never receives a stored app credential, login or session.
-// Only a deliberately entered scoped key may be written, using native Keychain.
-export function refreshConfig(sites,show,suspend=false){
+// Only a deliberately entered scoped key may be written, using platform secure storage.
+export function refreshConfig(sites,show,suspend=false,android=null){
  const scope=sites.filter(s=>s.enabled&&/^[a-f0-9]{32}$/.test(s.id)).slice(0,64)
- return {suspend,showAmounts:show===true&&!suspend,sites:suspend?[]:scope.map(s=>({
+ const config={suspend,showAmounts:show===true&&!suspend,sites:suspend?[]:scope.map((s,i)=>({
+  ...(android?widgetIdentity(s,i):{}),
   id:s.id,url:s.url,per:s.per,...(s.billingGroup?{billingGroup:s.billingGroup,billingFactor:s.billingFactor}:{})
  }))}
+ if(android&&!suspend){
+  const codes=pairOf(android.codes)
+  config.minutes=[5,15,30,60].includes(android.minutes)?android.minutes:5
+  config.codes=codes
+  config.limits=codes.map((_,i)=>limitOf(android.limits?.[i]))
+ }
+ return config
 }
 
-export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTML,roster,costs,suspended,history,back}){
+export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTML,roster,costs,suspended,history,back,androidOptions}){
  let last='', grants=new Set(), pending=Promise.resolve(false)
  function sync(force=false){
-  const config=refreshConfig(roster(),costs(),suspended())
+  const config=refreshConfig(roster(),costs(),suspended(),androidOptions?.())
   const next=JSON.stringify(config)
   if(!force&&last===next)return pending
   last=next
@@ -30,7 +41,7 @@ export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTM
   return pending
  }
  async function resume(){
-  if(!await sync()||suspended()||!grants.size)return
+  if(!await sync()||suspended()||!grants.size||!history)return
   try{
    const ticket=last
    const {samples}=await nativeWidget().plugin.widgetTrendCache()
@@ -47,7 +58,7 @@ export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTM
   open(head('原地刷新授权')+'<div id="widgetGrant" class="panel">'+
    (sites.length?'<label>选择站点'+selectHTML('accessSite',sites.map(s=>[s.id,s.name]),sites[0].id,'选择站点')+'</label>'+
     '<div id="accessTarget" class="dim"></div><label>组件专用受限 Key<input type="password" id="widgetKey" maxlength="512" spellcheck="false" autocapitalize="none" autocomplete="new-password" placeholder="adm_sc_…"></label>'+
-    '<p>已登录的应用可照常刷新。仅桌面独立联网需单独授权。</p>':'<p>请先登录并启用站点</p>')+
+    '<p>仅用于桌面独立刷新，不共享主程序登录。最多授权 3 个站点。</p>':'<p>请先登录并启用站点</p>')+
    '<p id="accessNote" role="status"></p><div class="row">'+btn('grant-back','返回',null,'big soft')+
    (sites.length?'<div class="grow"></div>'+btn('grant-revoke','移除授权',null,'big danger')+btn('grant-save','保存',null,'big primary'):'')+
    '</div></div>')

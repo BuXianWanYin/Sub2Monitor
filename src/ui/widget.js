@@ -407,7 +407,35 @@ let lastMode='',lastSize,lastPinned,previous,paintSummary,summaryInfo
 // Only when a short-lived cached bill is visible: expire it even if the next
 // network request stalls. Use one deadline per window, no polling or redraw loop.
 let expiryTimer,deadline=0,expiring
+// macOS has a dedicated, non-draggable all-site renderer. It never switches
+// to another layout and receives no spending, site names or alert details.
+let capsule
+function paintCapsule(s){
+ const restore=$('restore')
+ if(!capsule){
+  document.body.dataset.mode='capsule'
+  const online=span('island-count'), users=bold('—'), rpm=bold('—'),graph=makeGraph('capsule')
+  restore.replaceChildren(online,span('island-field','并发 ',users),graph.chart,graph.empty,span('island-field','RPM ',rpm))
+  capsule={online,users,rpm,graph}
+  $('widgetHeader').title=''
+  $('widgetHeader').setAttribute('aria-label','顶部悬浮胶囊')
+  $('close').setAttribute('aria-label','关闭顶部胶囊')
+  $('close').title='关闭顶部胶囊'
+ }
+ const {online:count,users,rpm,graph}=capsule
+ const state=s.total===0?'已暂停':s.total==null||s.online==null?'待同步':s.online+'/'+s.total
+ setText(count,state)
+ count.classList.toggle('partial',!online(s))
+ setText(users,tight(s.users))
+ setText(rpm,formatRPM(s.rpm))
+ spark(graph,s.points)
+ const label='全站 · '+state+' 在线 · 并发 '+fmt(s.users)+' · RPM '+exactRPM(s.rpm)+' · 可用 '+fmt(s.available)+' / 最低 '+fmt(s.need)
+ const stamp=s.at?' · '+clock.format(s.at):''
+ setTitle(restore,label+stamp+'\n近 '+s.minutes+' 分钟 · 点击打开主窗口')
+ describeButton(restore,label+' · 打开主窗口')
+}
 function update(frame){
+ if(frame.mode==='capsule')return paintCapsule(frame.snapshot)
  let soonest=Infinity
  const now=Date.now()
  const check=s=>{

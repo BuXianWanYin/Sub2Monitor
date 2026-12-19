@@ -45,6 +45,13 @@ function details(row){
     points:Array.isArray(row.points)&&row.points.length<=72&&row.points.every(n=>count(n)!=null)?row.points.slice():[]
   }
 }
+// Shared allow-list for display snapshots and the user-authorized widget roster.
+export function widgetIdentity(row,index){
+  const name=typeof row.name==='string'&&row.name.trim()&&row.name.length<=24&&
+    !/[@:/?=&\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]|adm_sc_|api[_-]?key|^sk[-_]|^bearer\b|\w+\.[a-z]{2,}\b|\d{8,}/i.test(row.name)
+    ?row.name.trim():'站点 '+(index+1)
+  return {name,color:typeof row.color==='string'&&/^#[0-9a-f]{6}$/i.test(row.color)?row.color:'#087dff'}
+}
 function project(snapshot){
   const root=counters(snapshot)
   if(!root.at||!Array.isArray(snapshot.sites))return root
@@ -54,12 +61,9 @@ function project(snapshot){
         row.total!==1||row.minutes!==root.minutes)continue
     const info=counters(row)
     const sample=info.at?row:{}
-    const name=typeof row.name==='string'&&row.name.trim()&&row.name.length<=24&&
-      !/[@:/?=&\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]|adm_sc_|api[_-]?key|^sk[-_]|^bearer\b|\w+\.[a-z]{2,}\b|\d{8,}/i.test(row.name)
-      ?row.name.trim():'站点 '+(sites.length+1)
     ids.add(row.id)
     sites.push({
-      id:row.id,name,color:typeof row.color==='string'&&/^#[0-9a-f]{6}$/i.test(row.color)?row.color:'#087dff',
+      id:row.id,...widgetIdentity(row,sites.length),
       ...(info.at?info:{at:null,online:0,total:1,minutes:root.minutes,users:null,available:null,need:null}),
       ...details(sample),cpu:scalar(sample.cpu,100),ram:scalar(sample.ram,100),sla:scalar(sample.sla,100),ttft:count(sample.ttft)
     })

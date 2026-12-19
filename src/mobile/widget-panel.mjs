@@ -26,7 +26,7 @@ export function widgetPanel({apple,state,chosen,preview,ready,busy,refreshing=fa
     (widgetReady===false?'快照写入失败，请检查组件权限':'')
   const hint=apple?'长按主屏幕 → 编辑 → 添加小组件 → Sub2Monitor。长按组件可编辑，超大号仅限 iPad。':
     '长按桌面 → 小组件 → Sub2Monitor。点「···」选择站点。'
-  const cadence=apple?'点站点看详情。刷新按钮在授权后直接取数，否则显示最近快照。':'系统休眠或退出应用可能中止刷新。可在通知栏停止。'
+  const cadence=apple?'点站点看详情。刷新按钮在授权后直接取数，否则显示最近快照。':'点单站卡片可看详情。开启高频刷新时，组件复用正在运行的采样服务。'
   const choices=apple?'':'<div class="mw-interval" role="group" aria-label="后台采样间隔">'+
     [10,30,60].map(n=>'<button type="button" data-act="mw-interval" data-seconds="'+n+'" aria-pressed="'+(chosen===n)+'"'+disabled+'>'+n+' 秒</button>').join('')+'</div>'
   const action=(id,title,style,dis=false)=>'<button type="button" class="big '+style+'" data-act="'+id+'"'+(dis?' disabled':disabled)+'>'+title+'</button>'
@@ -38,6 +38,8 @@ export function widgetPanel({apple,state,chosen,preview,ready,busy,refreshing=fa
     action('mw-start',start,'primary',locked||!supported||!state.ready))+
     (locked?'<p>'+(preview?'请先退出演示':'请先登录并启用站点')+'</p>':'')+'</div>'+
     '<div class="mw-pane"><div class="mw-head"><strong>桌面小组件</strong>'+action('mw-refresh',refreshing?'采样中…':'立即刷新','soft',locked)+'</div>'+
+    (!apple&&!preview&&!running?'<p>不必开启高频刷新。配置独立授权后，点桌面刷新箭头即可取数。</p>':'')+
+    (!preview?action('mw-access','桌面原地刷新授权','soft',locked):'')+
     (notice?'<p class="mw-help" role="status">'+notice+'</p>':'')+
     '<details class="more-info"><summary>添加与编辑小组件</summary><p>'+hint+'</p>'+
     '<p>组件可单独关闭消费显示，主面板隐藏金额时所有组件都不显示。</p><p>'+cadence+'</p></details></div>'+

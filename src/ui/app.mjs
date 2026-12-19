@@ -5,7 +5,7 @@ import {prepareDialog} from './compat.mjs'
 import {slaTone,slaHint} from './stats.mjs'
 import {expandFrame} from '../core/frame-delta.mjs'
 import {billingDay} from '../core/group-cost.mjs'
-import {choices,setChoices,slots,slotCode,projectErrors,hot,codeName,codesForRequest,popupItems,errorOptions} from './error-options.mjs'
+import {choices,setChoices,widgetOptions,slots,slotCode,projectErrors,hot,codeName,codesForRequest,popupItems,errorOptions} from './error-options.mjs'
 import {renderPrism} from './prism.mjs'
 import {renderStations} from './stations.mjs'
 import {mark,buildSummary,textValue,bindReadings} from './ocean.mjs'
@@ -827,7 +827,6 @@ function widgetSettings(){
  const top=previous?modal.scrollTop:0
  const focus=previous?.contains(document.activeElement)?document.activeElement.dataset.seconds:null
  open(head(apple?'桌面小组件与实时活动':'桌面小组件与刷新')+html)
- if(apple&&!preview)modal.querySelector('#mw-control .mw-pane:nth-child(2) .more-info')?.insertAdjacentHTML('beforebegin',btn('mw-access','桌面原地刷新授权','sliders','big soft',true))
  if(expanded)modal.querySelector('#mw-control details').open=true
  if(focus)modal.querySelector('[data-seconds="'+focus+'"]')?.focus({preventScroll:true})
  modal.scrollTop=top
@@ -941,7 +940,9 @@ const iosHistory=(()=>{
  try{return iosTrends(window.localStorage)}catch{return iosTrends(null)}
 })()
 const mobileSnapshot=!web&&!host?createHomeSnapshot({exactSites:!!iosHistory}):null
-const widgetAccess=iosHistory?makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTML,
+const androidAccess=mobileSnapshot&&window.Capacitor?.getPlatform?.()==='android'
+const widgetAccess=(iosHistory||androidAccess)?makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTML,
+ androidOptions:androidAccess?()=>({minutes:rangeMin,...widgetOptions()}):null,
  roster:()=>preview||locked||offline?[]:active().filter(s=>!dataFor(s)?.halt&&
    (s.authMode!=='admin'||s.authenticated||s.remember)),
  costs:()=>costs,suspended:()=>preview||locked||offline,history:iosHistory,back:widgetSettings}):null
@@ -959,6 +960,8 @@ function publishWidget(receipt){
   }
   if(typeof widgetAccess!=='undefined'&&widgetAccess){
    return widgetAccess.sync().then(ok=>{
+    // Android high-frequency publishing is independent of manual refresh grants.
+    if(!ok&&androidAccess)return send()
     if(!ok){widgetReady=false;return false}
     if(canMonitor()&&costs&&active().every(s=>!dataFor(s)?.frame))return false
     return send()
@@ -1297,6 +1300,7 @@ async function checkVersion(a){
 function settings(){
  open(head('设置')+'<div class="listbox">'+option('sites','站点管理','list')+option('add','添加站点','add')+
   option('views','布局与筛选','sliders')+(host?option('wide',desktopWide?'切换窄屏':'切换宽屏','list')+option('widgets','桌面挂件','pulse'):'')+
+  (host?.platform==='darwin'?'<button type="button" class="option" role="switch" data-act="capsule" aria-checked="'+picker.capsule+'">'+icon('pulse')+'顶部悬浮胶囊<div class="grow"></div><span class="capsule-flag"></span></button>':'')+
   (!web&&!host&&!offline?option('home-widget',widgetControl?.apple?'桌面小组件与实时活动':'桌面小组件与刷新','pulse'):'')+
   '</div><div class="listbox settings-block">'+option('privacy',costs?'隐藏消费金额':'显示消费金额',costs?'eye':'closed')+option('range','趋势范围 · '+range(rangeMin),'clock')+
   (active().length?option('records','告警记录','bell'):'')+
@@ -1495,6 +1499,12 @@ async function action(a,button){
  if(preview&&a==='demo-size'){dismiss();previewStart(+button.dataset.count);return}
  if(host&&a==='wide'){dismiss();desktopWide=!!(await host.invoke('window',{action:'wide'}));return}
  if(host&&a==='widgets')return picker.show()
+ if(host?.platform==='darwin'&&a==='capsule'){
+  button.disabled=true
+  try{await picker.toggleCapsule()}catch{inform('无法切换顶部悬浮胶囊')}
+  finally{button.disabled=false}
+  return
+ }
  const found=sites.find(s=>s.id===button?.closest('[data-id]')?.dataset.id)
  if(a==='cost-rule'&&found&&!preview)return costEditor(found)
  if(found&&!preview&&(a==='save-cost-rule'||a==='clear-cost-rule')){
