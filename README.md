@@ -1,171 +1,136 @@
-<p align="center"><img src="assets/icon.png" width="80" alt="Sub2Monitor"></p>
-<h1 align="center">Sub2Monitor</h1>
-<p align="center">把多个 Sub2API 站点的并发、费用和上游告警，放进同一个监控窗口。</p>
-<p align="center">
-  <a href="https://github.com/BuXianWanYin/Sub2Monitor/releases/latest">下载各平台版本</a> ·
-  <a href="#快速开始">快速开始</a> ·
-  <a href="#指标与告警">指标说明</a> ·
-  <a href="#从源码构建">从源码构建</a>
-</p>
+<div align="center">
+  <img src="assets/icon.png" width="72" height="72" alt="">
+  <h1>Sub2Monitor</h1>
+  <p><strong>一个面板，查看多个 Sub2API 站点的负载、响应、费用与告警。</strong></p>
+  <p>Windows · macOS · Android · iOS · iPadOS</p>
+  <p>
+    <a href="https://github.com/BuXianWanYin/Sub2Monitor/releases/latest"><strong>下载最新版</strong></a> &nbsp;·&nbsp;
+    <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
+    <a href="docs/monitoring.md">指标与告警</a> &nbsp;·&nbsp;
+    <a href="#开发与构建">从源码构建</a>
+  </p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+    <img src="docs/images/dashboard-light.png" width="960" alt="Sub2Monitor 演示面板：顶部汇总并发、容量和费用，左侧对比三个站点的趋势，右侧按时间列出告警">
+  </picture>
+  <p><sub>v1.3.15 · 内置演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
+</div>
 
-**v1.3.15 · 全站汇总卡 · Build 37**　直接通过 HTTPS 读取 [Sub2API](https://github.com/Wei-Shaw/sub2api) 的管理接口。客户端不需要 SSH 私钥、数据库权限、Python 或额外的采集服务。首次启动没有预置站点，可先点击「查看演示」。
+Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) 管理接口。无需部署采集服务，也不需要 SSH 或数据库权限。客户端只读取监控数据，不修改站点调度或服务端账单。
 
-<table>
-  <tr><th>桌面端 · 告警展开</th><th>手机布局 · 告警收起</th></tr>
-  <tr>
-    <td align="center" valign="top"><img src="docs/images/desktop.png" alt="桌面监控：站点卡片、趋势和告警记录" width="360"></td>
-    <td align="center" valign="top"><img src="docs/images/mobile.png" alt="手机布局：汇总和三张站点卡片" width="315"></td>
-  </tr>
-</table>
+- **对比站点负载**：在同一时间范围内查看并发趋势、RPM、TPM、CPU 和内存，结合最近 5 分钟的 SLA 与首字延迟判断响应是否变慢。
+- **定位异常**：点击站点卡片上的错误码，直接筛选该站记录。上游返回明细时，可复制含后缀的完整账号名。
+- **核对用量与费用**：展开汇总卡查看今日消费、累计消费和 Token 用量。支持按分组折算，也可以单独隐藏金额。
 
-两张图均由内置演示生成，站点、账号与数值为虚构示例。手机图为浏览器尺寸预览。
+## 下载与安装
 
-## 监控视图
+[**v1.3.15 · 移动端 Build 37**](https://github.com/BuXianWanYin/Sub2Monitor/releases/tag/v1.3.15)　[版本记录](https://github.com/BuXianWanYin/Sub2Monitor/releases)　[SHA-256 校验清单](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/SHA256SUMS)
 
-Windows、Mac、Android、iPhone 和 iPad 的全站汇总卡跟随系统外观。浅色采用冰川光纤与晶透棱镜，深色采用翡翠地形。背景为随包附带的静态矢量图，不参与采样。下方站点使用独立的玻璃卡片，卡片间距为 6px。不同站点的错误码、耗时、用量与费用采用一致的列宽；告警区根据筛选后的站点数量自适应。拖动告警上方的横条调整高度，双击恢复自动高度。点击「站点监控」或选择「设置 → 布局与筛选」，选「紧凑」可切换到小趋势图，选「监控列表」保留上一版的分隔行布局。点击「用量与费用」同时展开全站与分站的消费、Token 和 TPM，展开状态记在本机。眼睛按钮独立控制金额可见性。点击「站点监控」可选择原来的经典、网格、紧凑、表格等布局。「告警记录」左侧铃铛可查看统计与同步状态。
-
-最小化到托盘只暂停主面板绘制；告警、挂件和原采样间隔不变。无挂件时按需同步，多个独立挂件错峰启动，隐藏通知窗口闲置 180 秒后释放。站点时间序列在同批挂件内共用一次扫描，图表按变化更新。
-
-## RPM 显示
-
-全站、分站和桌面挂件统一按每千次请求显示 K，例如 2,810 → 2.81K；不足一千保留整数，百万以上自动使用 M。桌面端悬停查看完整数值。统计、排序均使用原始值。
-
-## 分组费用折算
-
-桌面端、手机端和网页版仅分组消费汇总的读取限时为 30 秒；实时指标和各站采样间隔不变，慢汇总跨轮共享。分组取数跟随站点采样周期，复用在途请求。短暂超时、网络故障或部分 5xx 后，在接下来的正常采样中按 10、20、60 秒退避重试；有完整旧值时保留原取数时刻，超过取数后 120 秒或跨日即停止使用。挂件用 ≈ 表示暂用旧账单。未授权、口径异常或规则变化时不套旧金额。
-
-点击站点卡片「… → 分组费用折算」，搜索并选择分组名称和倍率，另填本地实扣系数。后台倍率只用于识别，不会重复相乘。只影响本机，默认关闭。今日消费取同一份分组汇总中其他组的实扣之和，加指定组实扣 × 系数；累计等于已结算历史净额加折算后的今日消费。仅适用于分组汇总完整的站点。若上游缺少无分组或已删除的分组，客户端不一定能识别全部遗漏；检测到不完整或金额矛盾时，显示 —，不按零处理。跨日以 UTC+8 为界。
-点击「账单明细」查看各站来源和时间；分组取数是收到分组汇总的时间，不代表数据库实时结算。报表、分组和错误码后台刷新，不阻塞实时并发。手动刷新会跳过成功的自选码计数缓存，但保留失败退避；错误总计只在所有在线站点该项完整时显示，详情可看各码覆盖率。
-
-## 在线汇总与连接状态
-
-- 顶部和挂件只合计在线站点，离线站点保留卡片但不计为零。部分在线时显示“在线并发”和在线比例，悬停比例可查看未计入的站点。若某个在线站点缺少某一指标，这一项显示“—”，其他指标照常合计。
-- “受限 423”是站点接口返回的状态，不等同于登录失效。监控接口不可用时按间隔退避；若登录恢复本身返回 423，则按提示手动刷新。“需登录”才表示需要重新认证。记住登录仅使用服务端签发的授权，不保存密码和动态码。
-
-## 多站点工作区
-
-设置 → 桌面挂件：默认纵向，支持横排、紧凑和独立窗口。组合挂件可和多站独立窗口并存，经典总览与横条在「更多布局」。筛选、排序和刷新间隔已改用键盘可操作的玻璃选择菜单。
-
-- 点「布局与筛选」选择自动、经典、网格、紧凑或表格，按名称和分组搜索、收藏置顶或只看异常。筛选只改变显示范围；暂停监听才移出汇总。宽屏可把告警放在右侧。
-- [Windows / macOS 桌面挂件](docs/widget.md) · [Android 桌面小组件](docs/android-widget.md) · [iPhone / iPad 小组件](docs/ios-widget.md) · [iPhone 网页版与访问控制](docs/web.md)
-
-## 选哪个包？
-
-从 [GitHub Releases](https://github.com/BuXianWanYin/Sub2Monitor/releases/latest) 下载对应文件。每个文件都有同名 `.sha256`，也可通过 `SHA256SUMS` 核对全部文件。
-
-| 系统 | 文件后缀 | 安装与挂件 |
+| 系统 | 安装包 | 安装前须知 |
 | --- | --- | --- |
-| Windows x64 | `win-x64.exe` | 便携版，未签名。设置 → 桌面挂件 |
-| macOS | `mac-arm64.dmg` / `mac-x64.dmg` | Apple 芯片选 arm64，Intel 选 x64。仅本地签名，未经 Apple 公证。挂件是客户端悬浮窗，不在系统组件库里 |
-| Android | [android-release.apk](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-android-release.apk) | 正式签名版，使用同名 .sha256 核验。debug 为测试包，签名不同，切换前先备份配置 |
-| iPhone / iPad | `ios-arm64-unsigned.ipa` | 共用未签名真机包，需自行签名。保留 MonitorWidget 扩展、共享容器及钥匙串访问权限 |
-
-## 快速开始
-
-1. **安装并启动。** 根据上表选择安装包。初次使用可点「查看演示」，无需连接实际站点。
-2. **添加站点。** 点击右上角 **＋**，填写自定义名称和 HTTPS 根地址，例如 `https://monitor.example.org`。不要填写登录页地址、查询参数或带有凭据的 URL。
-3. **选择认证方式。** 建议每个使用者使用自己的受限管理 Key；也可用管理员邮箱和密码登录，站点要求两步验证时再输入六位动态码。登录后点「测试连接」，确认可用后点「保存站点」。
-4. **调整监控。** 选择站点颜色、刷新间隔（10 / 15 / 30 / 60 秒）和单号并发。打开「站点管理」可排序、编辑、暂停和恢复。暂停会隐藏卡片并移出汇总，临时掉线则保留卡片。
+| Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
+| macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
+| macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
+| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-android-release.apk) | 可覆盖升级 1.3.14 正式版。旧调试版签名不同，请先备份配置。 |
+| iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
 
 <details>
-<summary>在 PowerShell 中核对下载文件的 SHA-256</summary>
+<summary>如何校验下载文件？</summary>
 
-在两个下载文件所在的目录执行：
+从同一版本的发布页下载与安装包同名的 <code>.sha256</code> 文件，在下载目录执行对应命令。校验不通过时，请勿运行安装包。
+
+**Windows · PowerShell**
 
 ```powershell
 $file = 'Sub2Monitor-1.3.15-win-x64.exe'
 $expected = ((Get-Content "$file.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
-    throw 'SHA-256 不匹配，请勿运行'
+    throw 'SHA-256 不匹配'
 }
 '校验通过'
 ```
 
+**macOS · 终端**（以 Apple 芯片为例）
+
+```sh
+shasum -a 256 -c Sub2Monitor-1.3.15-mac-arm64.dmg.sha256
+```
+
 </details>
 
-## 认证与隐私
+## 快速开始
 
-| 功能 | 建议权限 |
+想先试用？首次启动时点 **查看演示**。演示不需要账号，也不会连接真实站点。
+
+1. **添加站点**：点击右上角的 **＋**，填写名称和 HTTPS 根地址，例如 `https://monitor.example.org`。无需填写登录页路径或 API 路径。
+2. **选择认证方式**：推荐为每台设备单独签发受限管理 Key。也可用管理员账号登录，按站点要求完成两步验证。
+3. **测试并保存**：点击 **测试连接 → 保存站点**。看到站点显示「已连接」后，核对采样时间；连续采样后会出现趋势线。
+4. **设置容量提醒**：在设置中填写单号并发。默认每号 20 并发，单站 401 并发时需要 21 个可用账号。这个值只影响本地提醒。
+
+### 选择权限
+
+| 需要查看 | 受限管理 Key 权限 |
 | --- | --- |
 | 并发、可用账号、运维概览 | `ops.read` |
-| 今日和累计消费、Token、RPM、TPM | `dashboard.read` |
-| 查看上游错误明细和报错账号名 | `ops.errors.read`，仅在确实需要时授权 |
+| 消费、Token、RPM、TPM | `dashboard.read` |
+| 上游错误明细、报错账号名和额外错误码计数 | 按需增加 `ops.errors.read` |
 
-受限管理 Key 以 `adm_sc_` 开头，不是调用模型的普通 Key。服务端版本需支持对应权限并启用运维监控。**客户端只发起固定的监控查询，不代表管理员账号本身只有只读权限。** 请在服务端核实授权范围，不要给同事分发管理员密码或个人配置文件。
+受限管理 Key 通常以 `adm_sc_` 开头，不能用模型调用 Key 代替。站点需开启运维监控并支持相应接口。管理员账号本身可能有写权限，分发给同事时请使用各自的受限授权。
 
-- 桌面端使用系统加密存储保存站点和密钥。勾选「在此设备记住登录」后，授权按站点与 HTTPS 来源隔离。应用不保存管理员密码、2FA 种子或一次性验证码。
-- 支持续期的站点可以恢复登录。授权被撤销、过期或站点要求额外验证时，需要重新登录。「退出登录」清除本机授权，不等于撤销其他设备。
-- 告警及通知可能显示上游账号名称，复制时会写入系统剪贴板。共享屏幕前可关闭弹窗和隐藏消费。不要把真实告警、配置、凭据或运营数据发到公开 Issue。
-- 只给同事发送正式版程序及校验文件。每台设备独立配置，不会随程序同步账号。
+## 桌面挂件与手机小组件
 
-## 指标与告警
+| 平台 | 添加方式 | 刷新行为 |
+| --- | --- | --- |
+| [Windows / macOS](docs/widget.md) | 设置 → 桌面挂件 | 总览与独立站点窗口可以同时开启。收起主窗口后仍按原间隔采样。 |
+| [Android](docs/android-widget.md) | 长按桌面 → 小组件 → Sub2Monitor | 默认随应用更新。可临时开启 10、30 或 60 秒后台采样，受省电策略和系统时限约束。 |
+| [iPhone / iPad](docs/ios-widget.md) | 长按主屏幕 → 添加小组件 → Sub2Monitor | 配置独立只读授权后，可在主屏点击刷新。未配置时只重读最近快照。实时活动不等于后台持续采样。 |
 
-| 指标 | 计算方式 |
-| --- | --- |
-| 用户并发、可用账号 | 站点实时监控接口的当前值；可用数按账号计，不叠加有重叠的分组 |
-| 最低账号数 | 每站单独向上取整后求和。默认每号 20 并发，400 并发需 20 个，401 需 21 个。仅用于监控和告警，不修改调度 |
-| RPM / TPM、消费、今日 Token | 原生仪表盘统计；消费使用实际扣费字段。站点时区或缓存更新时间不同，可能造成短时差异 |
-| SLA / TTFT | 最近 5 分钟。TTFT 为平均首字时间；没有有效样本时显示「—」 |
-| CPU / RAM | 站点提供的系统快照，不一定是整机实时值，可在站点详情查看采样时间 |
-| 429 / 529 | 运维概览中的上游计数，跟随 5、15、30、60 分钟趋势范围 |
-| 趋势图 | 本次运行期间采集的最近一小时并发，不补造缺失数据 |
+每个手机小组件可以独立选择全站或单站，也可以隐藏费用。主面板隐藏金额后，新的共享快照不再包含消费数值。
 
-**为什么告警条数与顶部数字不同？** 顶部是时间窗口内的统计，列表则展示最近一小时的上游记录。每站每轮最多获取最新 50 条，跨站去重后最多展示 150 条；高峰期并非完整审计日志。没有逐条明细时，界面以「统计快照」标明，不推测账号名。
+<details>
+<summary>查看 Android 大号与超大号小组件</summary>
 
-- 「设置 → 错误码设置」支持 400、401、403、404、422、423、429、500、502、503、504、529。卡片和桌面挂件按选择顺序展示 1–12 个常显码，旧版两个常显码原样保留。独立挂件和经典总览选 3 项及以上时，常显码每行最多 4 项，RPM 和 TPM 独立一行，窗口自动增高；其他紧凑挂件空间不足时可横向滚动；告警列表和桌面弹窗可分别多选或清空。并发、容量提醒不受错误码选择影响。弹窗仍受提醒开关和冷却间隔控制。
-- 近 5 分钟 SLA：90% 至不足 95% 黄底，低于 90% 红底；95% 及以上或无数据时不着色。只影响已有 SLA 数值的样式，不触发弹窗。
-- 错误码默认灰色；在「颜色」为错误码填写正整数后，当前时间范围内常显计数达到阈值才标红。清空阈值即可取消，不改变弹窗条件。设置仅保存在当前设备。
-- 默认 429 / 529 复用运维概览。其它常显码按所选时间范围读取上游错误筛选结果的 total；每个额外常显码最多约每 30 秒追加一次查询，需要 ops.errors.read，数据不完整显示 —。明细使用所选错误码的并集，限最近一小时最新 50 条，不用明细行数代替统计总数。
-- 点击卡片的任一常显码筛选本站记录。长名称可点开查看，复制时保留完整后缀。
-- 拖动告警区的分隔条调整高度，双击恢复。桌面弹窗可合并同站、同码、同账号的重复提醒，超过三行可滚动；首次同步不重放历史错误。
-- 「设置 → 弹窗通知」可关闭或调整同站同类型的提醒间隔。开启弹窗时，桌面端即便折叠列表或收起到托盘，也会继续尝试获取明细。明细刷新间隔至少 30 秒。
-- 关窗通常收起到托盘；需要完全退出时使用托盘菜单或「设置 → 退出程序」。Android 可选后台采样，iOS 实时活动显示最近快照，不含远程推送。
+<p align="center">
+  <img src="docs/images/widget-light.png" width="32%" alt="浅色大号小组件，纵向对比三站趋势和费用">
+  <img src="docs/images/widget-dark.png" width="62%" alt="深色超大号小组件，分栏展示三站资源、延迟和费用">
+</p>
 
-## 更新与兼容
+以上为 Android 16 模拟器的测试数据。实际可选尺寸由桌面启动器决定。
 
-「设置 → 检查更新」只在点击时查询 GitHub 的最新正式 Release，不会自动安装。关闭旧版后，在**同一台电脑、同一系统用户**下打开新版即可继续使用兼容的配置，无需复制配置目录。请勿在升级前删除应用数据。
+</details>
 
-## 从源码构建
+## 常见问题
 
-使用 Node.js 22.12 或更高版本（推荐 24）和 npm。在仓库根目录运行：
+**为什么汇总只显示部分站点？**
 
-```bash
+汇总只包含在线站点。离线不会被当成零；若某项数据缺失，该项会显示「—」。暂停监听才会隐藏对应卡片。
+
+**为什么错误码有计数，告警列表却没有对应账号？**
+
+卡片按趋势窗口统计，告警列表读取最近一小时的明细。请先检查筛选条件和 `ops.errors.read`。如果上游只返回汇总，客户端不会猜测账号名。[了解统计范围与限制](docs/monitoring.md#错误码与告警)
+
+**升级会丢失配置吗？**
+
+桌面端请先通过 **设置 → 退出程序** 完全退出，再用同一系统用户启动新版。兼容的本地配置会继续使用；检查更新不会自动安装。不要先卸载或删除应用数据。已过期或被撤销的授权仍需重新登录。
+
+**如何保护敏感数据？**
+
+原生客户端使用系统安全存储。「记住登录」保存授权，不保存管理员密码、2FA 种子或动态码。分享截图前，请隐藏金额并检查告警中的账号名称。不要将密钥、本地配置或真实告警粘贴到公开 Issue。
+
+## 开发与构建
+
+需要 Node.js 22.12+（推荐 24）和 npm。在仓库根目录运行：
+
+```sh
 npm ci
 npm test
 npm run demo
 ```
 
-| 目标 | 命令 | 说明 |
+| 目标 | 命令 | 文档 |
 | --- | --- | --- |
-| 桌面开发 | `npm start` | 正常启动，使用本机配置 |
-| 浏览器演示 | `npm run web:demo` | 仅在本机展示模拟数据，不连接站点 |
-| Windows x64 | `npm run dist:win` | 在 Windows 构建便携 EXE，输出至 `release/` |
-| macOS | `npm run dist:mac` | 在 Mac 构建 DMG，发布签名与公证另行配置 |
-| Android / iOS | `npm run sync` → `npm run check:mobile` | 同步并校验原生工程，再用 `npm run open:android` 或 `npm run open:ios` 打开 |
+| Windows / macOS | `npm run dist:win` 或 `npm run dist:mac` | [桌面构建与本地存储](docs/desktop.md) |
+| Android / iOS | `npm run sync` → `npm run check:mobile` | [原生工程与签名](docs/mobile.md) · [Bitrise](docs/bitrise.md) |
+| Web | `npm run web:demo` 或 `npm run build:web` | [部署与访问控制](docs/web.md) |
 
-在 `main` 分支手动运行 [构建工作流](.github/workflows/build.yml) 时，选择 `clients` 可构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 和 iOS 未签名真机 IPA。推送到 `main` 不会自动构建，也不会创建 Release。手动选择 `win` 可单独构建 Windows 版。推送版本标签会运行多端验证与发布流程，Android 正式包使用独立签名，经核验后随版本发布。
-
-## 手机与平板小组件
-
-<img src="docs/images/widget-light.png" width="260" alt="Android 大号浅色组件"><img src="docs/images/widget-dark.png" width="504" alt="Android 超大号深色组件">
-
-Android 16 模拟器渲染，使用测试数据。想看单站 CPU、RAM、SLA 和 TTFT，优先选中号单站或大号布局。全站没有可比的资源占用时，不会拿在线的某一站代替全站。
-
-- **Android**：在系统小组件列表中选择小号、中号、大号、超大号。实际尺寸取决于桌面网格。点每个组件的「···」设置显示范围。
-- **iOS / iPadOS 17+**：在主屏幕添加 Sub2Monitor，长按「编辑小组件」。iPhone 支持小、中、大，超大仅在支持的 iPad 上可用。签名必须保留 WidgetKit 扩展和双方一致的 App Group，见[签名与验收](docs/ios-widget.md)。
-- 中号单站和大号组件显示分站资源、响应、流量和费用。累计消费使用主面板已折算结果，不重复折算。
-- 每个实例独立选择「全站」或一个站点，消费默认显示，单个组件可关闭。主界面关闭金额会阻止新快照携带消费数值。默认使用最近采样；Android 可按需开启高频刷新。请以卡片时间为准。展示快照不含站点地址、账户、密码、授权或告警原文。iOS 原地联网刷新使用单独配置的站点与只读授权，不共享主程序的登录状态。
-
-- **Android**：设置 → 桌面小组件与刷新。后台可选 10/30/60 秒，默认关闭，息屏或省电自动降频。Android 15+ 对后台 dataSync 有累计时限，具体见[刷新条件](docs/android-widget.md)。
-- **iPhone / iPad**：设置 → 桌面小组件与实时活动。锁屏和支持的灵动岛显示不含金额及账户的聚合快照；小组件刷新图标可原地取数，需用户在本机单独配置受限只读授权；未配置只重读快照。主应用挂起后不持续联网，未接入 APNs 或 Mac 中转。[免费签名与权限说明](docs/ios-widget.md)
-
-### iOS 真机 IPA 构建与下载
-
-- **GitHub Actions**：打开 [Build local clients](https://github.com/BuXianWanYin/Sub2Monitor/actions/workflows/build.yml) → **Run workflow**，选择 `main` 分支，设置 `target=ios`（仅 iOS）或 `target=clients`（三端）。
-- **iOS 构建机**：`ios_runner` 可选 `macos-26`（默认）或 `macos-15`，两者均为 arm64。若容量不足，再点 **Run workflow**，改选另一项并启动新运行。此设置只影响 iOS，不影响 Windows。
-- **下载**：iOS 构建成功后，在运行详情的 **Artifacts** 下载 `Sub2Monitor-ios-arm64-unsigned`。GitHub 自动打包为 ZIP，解压一次即可得到 `Sub2Monitor-1.3.15-ios-arm64-unsigned.ipa` 和 `iOS-SHA256SUMS`。截图和测试报告单独放在 `Sub2Monitor-ios-diagnostics`。
-- **[Bitrise 手动构建](docs/bitrise.md)**：在 **Run Build** 选择 `ios` 或 `apple`，从构建详情下载 `Sub2Monitor-1.3.15-ios-arm64-unsigned.zip`。
-
-iPhone 和 iPad 模拟器用于启动测试，真机包另用 `iphoneos` 构建。**未签名 IPA 不能直接安装**，请先核对 SHA-256，再在本机为自己的设备签名安装。
-
-[桌面端开发说明](docs/desktop.md) · [移动端构建说明](docs/mobile.md) · [上游权限目录](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/pkg/adminaccess/catalog.go)
+[监控使用手册](docs/monitoring.md) · [构建工作流](.github/workflows/build.yml) · [反馈问题](https://github.com/BuXianWanYin/Sub2Monitor/issues)
