@@ -249,16 +249,32 @@ smoke() {
   local platform=$1 device=$2 running pid round
   xcrun simctl bootstatus "$sim" -b
   xcrun simctl install "$sim" "$app"
-  running=$(xcrun simctl launch "$sim" "$bundle")
-  pid=${running##*: }
-  [[ "$pid" =~ ^[0-9]+$ ]]
-  for round in 1 2 3; do
-    sleep 5
-    ps -p "$pid" -o command= | grep -F '/App.app/App' >/dev/null
-    xcrun simctl io "$sim" screenshot "$out/$platform-start.png"
-    if "$work/check-screen" "$out/$platform-start.png"; then break; fi
-    if [[ $round == 3 ]]; then echo "Check $platform-start.png: dashboard text not recognized." >&2; exit 1; fi
+  # A booted iPad can still be bringing up WebKit. Give the dashboard time,
+  # then relaunch once on this disposable simulator. Never accept a blank frame.
+  local attempt ready=0
+  for attempt in 1 2; do
+    running=$(xcrun simctl launch --terminate-running-process "$sim" "$bundle")
+    pid=${running##*: }
+    [[ "$pid" =~ ^[0-9]+$ ]]
+    for round in {1..12}; do
+      sleep 5
+      ps -p "$pid" -o command= | grep -F '/App.app/App' >/dev/null || {
+        echo "::error::$platform application terminated during startup"
+        return 1
+      }
+      xcrun simctl io "$sim" screenshot "$out/$platform-start.png"
+      if "$work/check-screen" "$out/$platform-start.png"; then
+        ready=1
+        echo "::notice::$platform dashboard confirmed by OCR (launch $attempt, sample $round)"
+        break
+      fi
+    done
+    if [[ $ready == 1 ]]; then break; fi
   done
+  if [[ $ready != 1 ]]; then
+    echo "::error::$platform dashboard was not recognized after two launches"
+    return 1
+  fi
   ps -p "$pid" -o command= | grep -F '/App.app/App' >/dev/null
   printf 'PASS: %s %s, %s %s, Simulator arm64\nEmbedded MonitorWidget.appex verified; app.js matches dist; installed, launched, dashboard OCR and process liveness passed.\n' \
     "$bundle" "$version" "$device" "$runtime" | tee -a "$out/ios-smoke.txt"
