@@ -223,7 +223,9 @@ bundle=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
 lipo "$app/App" -verify_arch arm64
 codesign --verify --deep "$app"
 bash ci/verify-ios-widget.sh "$app" iphonesimulator
-cmp dist/app.js "$app/public/app.js"
+for asset in app.js surface.css summary-ice.svg summary-emerald.svg; do
+  cmp "dist/$asset" "$app/public/$asset"
+done
 # Use local Vision on the fresh simulator only. A running process or a splash
 # screen alone isn't evidence that the front-end reached the dashboard.
 cat >"$work/check.swift" <<'SWIFT'

@@ -287,3 +287,114 @@ body.desktop #app.prismatic footer{background:transparent;box-shadow:none}
   body.desktop #app #billing{padding-block:5px}
   body.desktop #app .tide-row{top:1px}
 }
+
+/* Desktop overview only. Anchor the artwork to the metrics, not the variable
+   billing height. Let the lower edge fade into the divider when the card opens. */
+body.desktop #app #summary{
+  background:
+    radial-gradient(ellipse at 84% 43%,#c2d9ffad,transparent 53%),
+    radial-gradient(ellipse at 31% 82%,#bbf4ef98,transparent 45%),
+    linear-gradient(117deg,#ffffffcf 3%,#e7f3ffbc 51%,#e7deffcc 78%,#f6fbffbd)
+}
+body.desktop #app #primaryStats::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  border-radius:15px;background:url("summary-ice.svg") center/100% 100% no-repeat;
+  mask-image:linear-gradient(#0009,#0005 58%,#000 84%,transparent)
+}
+body.desktop #app #summary:has(#billing:not([hidden])) #primaryStats::before{bottom:-12px}
+body.desktop #app #summary #billing{border-top-color:#89aabe21}
+@media (prefers-color-scheme:dark){
+  body.desktop #app #summary{
+    --mist-ink:#f6fffd;--mist-muted:#c4e1e9;--mist-hairline:#b0e5ee42;
+    background:radial-gradient(ellipse at 90% 60%,#066759df,transparent 51%),
+               linear-gradient(112deg,#0a1724fa,#0a343df7);
+    box-shadow:inset 0 1px 1px #dcfffa47,0 2px 5px #16364b20
+  }
+  body.desktop #app #primaryStats::before{
+    background-image:url("summary-emerald.svg");
+    mask-image:linear-gradient(#0008,#0004 60%,#000 80%,transparent)
+  }
+  body.desktop #app #summary:has(#billing[hidden]) #primaryStats::before{
+    background-position:center 3px;mask-image:linear-gradient(#0008,#0003 68%,#000 88%,#0003)
+  }
+  body.desktop #app #primaryStats>div>span{color:#d6ebf4}
+  body.desktop #app #supply .deficit{color:#ffaea8}
+  body.desktop #app #usage:hover{background:#c6fcff26;color:#fff}
+  body.desktop #app #summary #billing{border-top-color:#b8ffef12}
+}
+@media (forced-colors:active){
+  body.desktop #app #primaryStats::before{content:none}
+  body.desktop #app #summary{background:Canvas;box-shadow:none}
+}
+
+/* Capacitor overview. Paint inside the existing safe-area layout, keeping
+   all column widths, touch targets and the mobile disclosure row intact. */
+body:not(.desktop):not(.web) #app>header{
+  color:#101927;background:transparent;box-shadow:none
+}
+body:not(.desktop):not(.web) #title{background:transparent}
+body:not(.desktop):not(.web) #title .brandmark{filter:saturate(1.05) brightness(.83)}
+body:not(.desktop):not(.web) #title :is(#online,#tools .ico){color:#182539}
+body:not(.desktop):not(.web) #online::before{background:#00bc72;box-shadow:0 0 0 3px #00bc7212}
+body:not(.desktop):not(.web) #online.wait::before{background:#e39114;box-shadow:none}
+body:not(.desktop):not(.web) #title #tools .ico:is(:hover,:active){background:#cbd7eb91}
+body:not(.desktop):not(.web) #title #tools .ico.on{color:#145ef1;background:#dbe7ff}
+body:not(.desktop):not(.web) #summary{
+  --overview-ink:#101927;--overview-label:#233045;--overview-sub:#374967;
+  --overview-alert:#b1183a;--overview-line:#89aabe54;--overview-hover:#cbd7eb91;
+  --overview-art:url("summary-ice.svg");--overview-row:clamp(40px,8.3vw,64px);
+  --overview-glass:radial-gradient(ellipse at 84% 43%,#c2d9ffad,transparent 53%),
+    radial-gradient(ellipse at 31% 82%,#bbf4ef98,transparent 45%),
+    linear-gradient(117deg,#ffffffcf 3%,#e7f3ffbc 51%,#e7deffcc 78%,#f6fbffbd);
+  position:relative;isolation:isolate;color:var(--overview-ink)
+}
+body:not(.desktop):not(.web) #summary::before,
+body:not(.desktop):not(.web) #primaryStats::before{
+  content:"";position:absolute;inset:0 var(--gap);border-radius:15px;
+  z-index:-1;pointer-events:none
+}
+body:not(.desktop):not(.web) #summary::before{
+  background:var(--overview-glass);
+  box-shadow:inset 0 0 0 1px #ffffff80,inset 0 1px 0 #ffffff47,0 2px 5px #37557713
+}
+/* The wave spans the metrics and disclosure only. A fixed left fade keeps
+   the tap label legible on both the narrowest phones and wide tablets. */
+body:not(.desktop):not(.web) #primaryStats::before{
+  bottom:calc(0px - var(--overview-row));
+  background:var(--overview-art) center/100% 100% no-repeat;
+  --overview-mask:linear-gradient(90deg,#0002 72px,#000 145px),
+    linear-gradient(#0008,#0005 48%,#000 80%,#000b 94%,transparent);
+  -webkit-mask-image:var(--overview-mask);
+  -webkit-mask-composite:source-in;
+  mask-image:var(--overview-mask);
+  mask-composite:intersect
+}
+body:not(.desktop):not(.web) #primaryStats>div+div::before{background:var(--overview-line)}
+body:not(.desktop):not(.web) #primaryStats>div>span{color:var(--overview-label)}
+body:not(.desktop):not(.web) #primaryStats strong{text-shadow:none}
+body:not(.desktop):not(.web) #summary :is(#supply em,#supply b,#billing span){color:var(--overview-sub)}
+body:not(.desktop):not(.web) #summary #supply .deficit{color:var(--overview-alert)}
+body:not(.desktop):not(.web) #summary .tide-row{height:var(--overview-row);z-index:2}
+body:not(.desktop):not(.web) #summary .tide{display:none}
+body:not(.desktop):not(.web) #usage{color:var(--overview-label)}
+body:not(.desktop):not(.web) #usage:is(:hover,:active){background:var(--overview-hover)}
+body:not(.desktop):not(.web) #billing{border-top-color:var(--overview-line)}
+@media(max-height:650px){
+  body:not(.desktop):not(.web) #summary{--overview-row:31px}
+}
+@media (prefers-color-scheme:dark){
+  body:not(.desktop):not(.web) #summary{
+    --overview-ink:#f6fffd;--overview-label:#d6ebf4;--overview-sub:#c4e1e9;
+    --overview-alert:#ffaea8;--overview-line:#b0e5ee36;--overview-hover:#c6fcff26;
+    --overview-art:url("summary-emerald.svg");
+    --overview-glass:radial-gradient(ellipse at 90% 60%,#066759df,transparent 51%),
+      linear-gradient(112deg,#0a1724fa,#0a343df7)
+  }
+  body:not(.desktop):not(.web) #summary::before{
+    box-shadow:inset 0 1px 1px #dcfffa47,0 2px 5px #16364b20
+  }
+}
+@media (forced-colors:active){
+  body:not(.desktop):not(.web) #summary::before,
+  body:not(.desktop):not(.web) #primaryStats::before{content:none}
+}

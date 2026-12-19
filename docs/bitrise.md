@@ -4,15 +4,15 @@ Bitrise 从包含构建配置和 `ci/` 脚本的 `main` 分支读取根目录的
 
 | Run Build 选择 | 执行顺序 | 应用产物 |
 | --- | --- | --- |
-| `ios` | 同步前端 → 移动端检查 → 模拟器启动测试 → 真机 Release 构建 | `Sub2Monitor-1.3.14-ios-arm64-unsigned.ipa` |
-| `mac` | 构建 DMG → 挂载、检查签名和架构 → 空白与演示两次启动测试 | `Sub2Monitor-1.3.14-mac-arm64.dmg`（默认 Apple Silicon） |
+| `ios` | 同步前端 → 移动端检查 → 模拟器启动测试 → 真机 Release 构建 | `Sub2Monitor-1.3.15-ios-arm64-unsigned.ipa` |
+| `mac` | 构建 DMG → 挂载、检查签名和架构 → 空白与演示两次启动测试 | `Sub2Monitor-1.3.15-mac-arm64.dmg`（默认 Apple Silicon） |
 | `apple` | 共用一台 Mac，先 macOS 再 iOS | 上述两组，独立记录结果 |
 
 ## iOS：模拟器只测试，IPA 单独构建
 
 1. `ci/bitrise-ios.sh` 在临时 iPhone 模拟器中安装并启动 Debug 应用，检查进程和首页截图，结束时删除临时模拟器。保留诊断用的截图和测试结果，不生成或上传模拟器 ZIP。
 2. 测试通过后，`ci/bitrise-ipa.sh` 用 `iphoneos`、Release、arm64 从源码重新构建，关闭代码签名。它不复用模拟器的 App.app。IPA 内的应用路径为 `Payload/App.app`。
-3. 在构建详情下载并解压一次 `Sub2Monitor-1.3.14-ios-arm64-unsigned.zip`，得到 IPA 和 `iOS-SHA256SUMS` 到同一目录，在 macOS 执行 `shasum -a 256 -c iOS-SHA256SUMS`；Windows 可用 `Get-FileHash .\Sub2Monitor-1.3.14-ios-arm64-unsigned.ipa -Algorithm SHA256` 对照。校验应在签名前进行。
+3. 在构建详情下载并解压一次 `Sub2Monitor-1.3.15-ios-arm64-unsigned.zip`，得到 IPA 和 `iOS-SHA256SUMS` 到同一目录，在 macOS 执行 `shasum -a 256 -c iOS-SHA256SUMS`；Windows 可用 `Get-FileHash .\Sub2Monitor-1.3.15-ios-arm64-unsigned.ipa -Algorithm SHA256` 对照。校验应在签名前进行。
 
    外层 ZIP 仅用于传输真机包。Bitrise [上传步骤 v3.0.0](https://github.com/bitrise-steplib/steps-deploy-to-bitrise-io/blob/3.0.0/uploaders/ipauploader.go#L14-L17) 会把直接上传的 IPA 当成已签名应用并尝试读取描述文件。外层 ZIP 中只有未签名 IPA 和校验文件，不包含模拟器应用。
 4. **未签名 IPA 不能直接点开安装。** 在自己电脑上用个人 Apple 账户为自己的设备签名安装，云端不需要 Apple 密码或签名证书。项目最低为 iOS 15，iOS 16 及以上开发签名应用通常需启用开发者模式。免费个人签名通常 7 天到期，需续签。更新时保持签名团队和实际 Bundle ID 一致，避免无法访问旧版钥匙串数据。

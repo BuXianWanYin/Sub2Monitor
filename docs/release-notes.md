@@ -1,10 +1,12 @@
-### 桌面挂件与移动小组件 · Build 36
+### 全站汇总卡 · Build 37
 
-- Android：支持四种大小、浅色和深色、单站选择及金额隐藏。修复站点明细缺失时的资源指标误判、通知权限变化后的刷新回退及过期金额显示。
-- iPhone / iPad：刷新结果按站点显示，金额按各自采样时间过期，跨日清除旧账单和今日 Token。配置独立只读授权后可在主屏刷新。
-- macOS：组合与独立挂件支持首次点击直接操作，避免系统再次裁切玻璃圆角。
-- 桌面与移动端：按名称和倍率选择折算分组，账单跟随采样，失败时保留数据时间提示。
+Windows、macOS、Android、iPhone 和 iPad 主界面使用同一套全站汇总卡。浅色显示光纤波纹与玻璃折射，深色显示翡翠地形，跟随系统切换。静态背景不增加轮询或动画，原有费用折叠、趋势图和刷新设置保持不变。
 
-### 下载说明
+### 下载
 
-Windows 为未签名便携 EXE。Mac 为本地签名、未公证 DMG（Apple 芯片选 arm64，Intel 选 x64）。Android 为调试 APK，CI 签名可能不同，不能保证覆盖旧包。iPhone 和 iPad 使用同一份未签名 IPA，需自行签名并保留扩展及共享权限。校验值见 SHA256SUMS。
+- Android：选择 `android-release.apk`，正式签名与 1.3.14 正式包一致。旧调试版的签名不同，请勿直接卸载有配置的旧版。
+- iPhone、iPad：共用 `ios-arm64-unsigned.ipa`，需自行签名，保留 MonitorWidget 扩展和共享权限。
+- Mac：Apple 芯片选 `mac-arm64.dmg`，Intel 选 `mac-x64.dmg`。本地签名，未公证。
+- Windows：`win-x64.exe` 为未签名便携版。
+
+每个包均有同名 .sha256 文件，完整列表见 SHA256SUMS。

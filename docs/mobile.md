@@ -39,3 +39,7 @@ Web 代码更新后重新 build 和 sync；仅有 `dist` 不是手机安装包�
 `tools/mobile-test.mjs` 使用模拟原生插件和真实共享服务，不会发网络请求、写真机密钥或验证其硬件实现。`cap sync` 仅负责原生工程依赖和 Web 资源同步，不等于 Gradle / Xcode 编译、签名或真机验收。
 
 在信任的设备上选择记住登录后，本机凭据存储按站点隔离服务端授权。未勾选则结束应用后重新登录。不保存密码、验证码或 2FA 种子。仍需真机测试。
+
+### Android 正式包发布
+
+使用标签对应源码执行 `npm ci`、`npm run sync` 和 `npm run check:mobile`，然后在 Android 工程执行 `./gradlew :app:testReleaseUnitTest :app:assembleRelease`。在可信构建机用原发布证书签名，更新版本对应的 `ci/android-release.sha256`。创建版本标签前，将**仅含已签名 app-release.apk** 的临时分支推到 `release/android-v版本号`。标签工作流会核验 SHA-256、签名指纹、版本、非调试标志、资源和界面脚本。验证失败时不会发布调试版代替。下载复核后可清理临时分支；若需重跑该标签构建，应恢复相同的已签名文件。密钥和密码不得进入 Git 或构建产物。

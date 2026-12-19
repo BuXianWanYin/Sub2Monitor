@@ -8,7 +8,7 @@
   <a href="#从源码构建">从源码构建</a>
 </p>
 
-**v1.3.14 · 桌面挂件与移动小组件 · Build 36**　直接通过 HTTPS 读取 [Sub2API](https://github.com/Wei-Shaw/sub2api) 的管理接口。客户端不需要 SSH 私钥、数据库权限、Python 或额外的采集服务。首次启动没有预置站点，可先点击「查看演示」。
+**v1.3.15 · 全站汇总卡 · Build 37**　直接通过 HTTPS 读取 [Sub2API](https://github.com/Wei-Shaw/sub2api) 的管理接口。客户端不需要 SSH 私钥、数据库权限、Python 或额外的采集服务。首次启动没有预置站点，可先点击「查看演示」。
 
 <table>
   <tr><th>桌面端 · 告警展开</th><th>手机布局 · 告警收起</th></tr>
@@ -22,7 +22,7 @@
 
 ## 监控视图
 
-默认显示浅色汇总栏和独立的玻璃卡片，卡片间距为 6px。不同站点的错误码、耗时、用量与费用采用一致的列宽；告警区根据筛选后的站点数量自适应。拖动告警上方的横条调整高度，双击恢复自动高度。点击「站点监控」或选择「设置 → 布局与筛选」，选「紧凑」可切换到小趋势图，选「监控列表」保留上一版的分隔行布局。点击「用量与费用」同时展开全站与分站的消费、Token 和 TPM，展开状态记在本机。眼睛按钮独立控制金额可见性。点击「站点监控」可选择原来的经典、网格、紧凑、表格等布局。「告警记录」左侧铃铛可查看统计与同步状态。
+Windows、Mac、Android、iPhone 和 iPad 的全站汇总卡跟随系统外观。浅色采用冰川光纤与晶透棱镜，深色采用翡翠地形。背景为随包附带的静态矢量图，不参与采样。下方站点使用独立的玻璃卡片，卡片间距为 6px。不同站点的错误码、耗时、用量与费用采用一致的列宽；告警区根据筛选后的站点数量自适应。拖动告警上方的横条调整高度，双击恢复自动高度。点击「站点监控」或选择「设置 → 布局与筛选」，选「紧凑」可切换到小趋势图，选「监控列表」保留上一版的分隔行布局。点击「用量与费用」同时展开全站与分站的消费、Token 和 TPM，展开状态记在本机。眼睛按钮独立控制金额可见性。点击「站点监控」可选择原来的经典、网格、紧凑、表格等布局。「告警记录」左侧铃铛可查看统计与同步状态。
 
 最小化到托盘只暂停主面板绘制；告警、挂件和原采样间隔不变。无挂件时按需同步，多个独立挂件错峰启动，隐藏通知窗口闲置 180 秒后释放。站点时间序列在同批挂件内共用一次扫描，图表按变化更新。
 
@@ -51,13 +51,13 @@
 
 ## 选哪个包？
 
-从 [GitHub Releases](https://github.com/BuXianWanYin/Sub2Monitor/releases/latest) 下载对应文件。每个文件都有同名 `.sha256`，首批文件也可使用 `SHA256SUMS` 核对，后补的 Android 正式版请用同名校验文件。
+从 [GitHub Releases](https://github.com/BuXianWanYin/Sub2Monitor/releases/latest) 下载对应文件。每个文件都有同名 `.sha256`，也可通过 `SHA256SUMS` 核对全部文件。
 
 | 系统 | 文件后缀 | 安装与挂件 |
 | --- | --- | --- |
 | Windows x64 | `win-x64.exe` | 便携版，未签名。设置 → 桌面挂件 |
 | macOS | `mac-arm64.dmg` / `mac-x64.dmg` | Apple 芯片选 arm64，Intel 选 x64。仅本地签名，未经 Apple 公证。挂件是客户端悬浮窗，不在系统组件库里 |
-| Android | [android-release.apk](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.14/Sub2Monitor-1.3.14-android-release.apk) | 正式签名版，使用同名 .sha256 核验。debug 为测试包，签名不同，切换前先备份配置 |
+| Android | [android-release.apk](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.15/Sub2Monitor-1.3.15-android-release.apk) | 正式签名版，使用同名 .sha256 核验。debug 为测试包，签名不同，切换前先备份配置 |
 | iPhone / iPad | `ios-arm64-unsigned.ipa` | 共用未签名真机包，需自行签名。保留 MonitorWidget 扩展、共享容器及钥匙串访问权限 |
 
 ## 快速开始
@@ -73,7 +73,7 @@
 在两个下载文件所在的目录执行：
 
 ```powershell
-$file = 'Sub2Monitor-1.3.14-win-x64.exe'
+$file = 'Sub2Monitor-1.3.15-win-x64.exe'
 $expected = ((Get-Content "$file.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 不匹配，请勿运行'
@@ -143,7 +143,7 @@ npm run demo
 | macOS | `npm run dist:mac` | 在 Mac 构建 DMG，发布签名与公证另行配置 |
 | Android / iOS | `npm run sync` → `npm run check:mobile` | 同步并校验原生工程，再用 `npm run open:android` 或 `npm run open:ios` 打开 |
 
-在 `main` 分支手动运行 [构建工作流](.github/workflows/build.yml) 时，选择 `clients` 可构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 和 iOS 未签名真机 IPA。推送到 `main` 不会自动构建，也不会创建 Release。手动选择 `win` 可单独构建 Windows 版。推送版本标签会运行多端验证与发布流程，Android 正式包使用独立签名、另外上传。
+在 `main` 分支手动运行 [构建工作流](.github/workflows/build.yml) 时，选择 `clients` 可构建 macOS 的 arm64/x64 开发 DMG、Android 调试 APK 和 iOS 未签名真机 IPA。推送到 `main` 不会自动构建，也不会创建 Release。手动选择 `win` 可单独构建 Windows 版。推送版本标签会运行多端验证与发布流程，Android 正式包使用独立签名，经核验后随版本发布。
 
 ## 手机与平板小组件
 
@@ -163,8 +163,8 @@ Android 16 模拟器渲染，使用测试数据。想看单站 CPU、RAM、SLA �
 
 - **GitHub Actions**：打开 [Build local clients](https://github.com/BuXianWanYin/Sub2Monitor/actions/workflows/build.yml) → **Run workflow**，选择 `main` 分支，设置 `target=ios`（仅 iOS）或 `target=clients`（三端）。
 - **iOS 构建机**：`ios_runner` 可选 `macos-26`（默认）或 `macos-15`，两者均为 arm64。若容量不足，再点 **Run workflow**，改选另一项并启动新运行。此设置只影响 iOS，不影响 Windows。
-- **下载**：iOS 构建成功后，在运行详情的 **Artifacts** 下载 `Sub2Monitor-ios-arm64-unsigned`。GitHub 自动打包为 ZIP，解压一次即可得到 `Sub2Monitor-1.3.14-ios-arm64-unsigned.ipa` 和 `iOS-SHA256SUMS`。截图和测试报告单独放在 `Sub2Monitor-ios-diagnostics`。
-- **[Bitrise 手动构建](docs/bitrise.md)**：在 **Run Build** 选择 `ios` 或 `apple`，从构建详情下载 `Sub2Monitor-1.3.14-ios-arm64-unsigned.zip`。
+- **下载**：iOS 构建成功后，在运行详情的 **Artifacts** 下载 `Sub2Monitor-ios-arm64-unsigned`。GitHub 自动打包为 ZIP，解压一次即可得到 `Sub2Monitor-1.3.15-ios-arm64-unsigned.ipa` 和 `iOS-SHA256SUMS`。截图和测试报告单独放在 `Sub2Monitor-ios-diagnostics`。
+- **[Bitrise 手动构建](docs/bitrise.md)**：在 **Run Build** 选择 `ios` 或 `apple`，从构建详情下载 `Sub2Monitor-1.3.15-ios-arm64-unsigned.zip`。
 
 iPhone 和 iPad 模拟器用于启动测试，真机包另用 `iphoneos` 构建。**未签名 IPA 不能直接安装**，请先核对 SHA-256，再在本机为自己的设备签名安装。
 

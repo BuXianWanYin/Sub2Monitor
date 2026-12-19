@@ -14,6 +14,7 @@ const app=await build({
 const sources={}
 function put(path,mime,body){sources[path]=[mime,body]}
 const html=(await readFile('src/ui/index.html','utf8'))
+ .replace('<body>', '<body class="web">')
  .replace("connect-src 'none'","connect-src 'self' https:")
  .replace("form-action 'none'","form-action 'self'; manifest-src 'self'")
  .replace('</head>','<meta name="theme-color" content="#eef0f7"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="全站监控"><link rel="apple-touch-icon" href="/icon.png"><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"></head>')

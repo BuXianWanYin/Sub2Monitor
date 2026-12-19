@@ -169,7 +169,7 @@ jobs:
 
   android:
     if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'android'
-    name: Android debug APK
+    name: Android tests and verified APK
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -200,16 +200,34 @@ jobs:
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='app.sub2monitor.mobile'" "$RUNNER_TEMP/badging.txt"
-          unzip -p "$apk" assets/public/app.js | cmp - dist/app.js
-          cd "$(dirname "$apk")"
-          sha256sum app-debug.apk > SHA256SUMS
+          for asset in app.js surface.css summary-ice.svg summary-emerald.svg; do
+            unzip -p "$apk" "assets/public/$asset" | cmp - "dist/$asset"
+          done
+      # Only a signed public binary is staged here. No signing material in CI.
+      - name: Fetch signed APK for release tags
+        if: github.ref_type == 'tag'
+        uses: actions/checkout@v4
+        with:
+          path: signed-android
+          ref: refs/heads/release/android-${{ github.ref_name }}
+          persist-credentials: false
+      - name: Verify release identity and web payload before publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir android-dist
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            bash ci/verify-android-release.sh signed-android/app-release.apk
+            cp signed-android/app-release.apk android-dist/
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk android-dist/
+          fi
+          (cd android-dist && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: Sub2Monitor-android
           if-no-files-found: error
-          path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/build/outputs/apk/debug/SHA256SUMS
+          path: android-dist/
           retention-days: 7
 
   windows:
@@ -270,7 +288,7 @@ jobs:
             cp "artifacts/Sub2Monitor-mac-$arch/release/$base-mac-$arch.dmg" packages/
           done
           (cd artifacts/Sub2Monitor-android && sha256sum -c SHA256SUMS)
-          cp artifacts/Sub2Monitor-android/app-debug.apk "packages/$base-android-debug.apk"
+          cp artifacts/Sub2Monitor-android/app-release.apk "packages/$base-android-release.apk"
           (cd artifacts/Sub2Monitor-ios-arm64-unsigned && sha256sum -c iOS-SHA256SUMS)
           cp "artifacts/Sub2Monitor-ios-arm64-unsigned/$base-ios-arm64-unsigned.ipa" packages/
           cp "artifacts/Sub2Monitor-win/$base-win-x64.exe" packages/
