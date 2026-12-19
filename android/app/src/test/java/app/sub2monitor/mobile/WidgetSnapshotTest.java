@@ -14,6 +14,13 @@ public class WidgetSnapshotTest {
         assertEquals(0, WidgetSnapshot.series(extra).length);
     }
 
+    @Test public void boundedPercentagesDontBecomeSyntheticZeroes() {
+        for (double d : new double[] {0, 29, 90, 99.98, 100})
+            assertEquals(d, WidgetSnapshot.percentage(d), 0);
+        for (Object bad : new Object[] {null, "99", false, -1, 100.01, Double.NaN})
+            assertEquals(-1, WidgetSnapshot.percentage(bad), 0);
+    }
+
     @Test public void missingCostDoesNotBecomeZero() {
         assertEquals(0, WidgetSnapshot.cost(0), 0);
         assertEquals(0.62, WidgetSnapshot.cost(0.62), 0);

@@ -1,4 +1,4 @@
-import {groupPricing,validRate,ruleFields,validateBillingDay,billingDay} from './group-cost.mjs'
+import {groupPricing,validRate,ruleFields,validateBillingDay,billingDay,groupListPath,groupChoices} from './group-cost.mjs'
 import {countPath,defaults,pairOf,codeList,readTotal} from './codes.mjs'
 import { createAlerts, timestamp, RESTORE_PENDING, RESTORE_LOCKED } from './alerts.mjs'
 import { createAuth, AUTH_LOCKED } from './auth.mjs'
@@ -235,8 +235,8 @@ async function readFrame(site, minutes, request, cooldowns, onFrame, poll) {
   f.issues = [...notes]
   f.authFailed = codes.includes(401)
 
-  async function complete() {
-    const [stats, range] = await Promise.all([statsJob, rangeJob])
+  async function dashboard() {
+    const stats = await statsJob
     const out = { ...f, statsAt:timestamp(stats?.stats_updated_at) }
     if (stats?.stats_stale === true) notes.add('仪表盘统计已过期')
     else if (stats) {
@@ -249,12 +249,22 @@ async function readFrame(site, minutes, request, cooldowns, onFrame, poll) {
       if (poll && !site.billingGroup && out.today != null && out.total != null)
         out.billingAt = out.statsAt ?? Date.now()
     }
-    if (minutes !== 5) applyErrors(out,range)
     out.authFailed = codes.includes(401) || codes.every(code => code === 403)
     out.issues = [...notes]
     return currentBill(out)
   }
-  return onFrame(f, complete())
+  // A slow long-range error query must not serialize the dashboard and
+  // group requests behind it. Merge errors only when delivering the supplement.
+  async function withRange(report) {
+    if (!rangeJob) return report
+    const range = await rangeJob
+    const out = {...report}
+    applyErrors(out,range)
+    out.authFailed = codes.includes(401) || codes.every(code => code === 403)
+    out.issues = [...notes]
+    return currentBill(out)
+  }
+  return onFrame(f, dashboard(), withRange)
 }
 
 export function createService({ load, save, request, authRequest, sessions }) {
@@ -340,6 +350,7 @@ export function createService({ load, save, request, authRequest, sessions }) {
 
   function pendingFrame(op, minutes, result) {
     const issue = result === AUTH_LOCKED ? RESTORE_LOCKED : RESTORE_PENDING
+    if (op === 'groups') reject(issue)
     return op === 'alerts' ? { items: [], limited: false, issue, authFailed: false }
       : { ...blankFrame(minutes), issues: [issue] }
   }
@@ -353,7 +364,8 @@ export function createService({ load, save, request, authRequest, sessions }) {
       if (restored === null || restored === AUTH_LOCKED) return pendingFrame(op, minutes, restored)
       action.session = auth.lookup(site.id, site.url)
     }
-    const fetch = () => op === 'alerts' ? alerts(site,action.selectedCodes) : sample(action)
+    const fetch = () => op === 'groups' ? groups(site,action.session)
+      : op === 'alerts' ? alerts(site,action.selectedCodes) : sample(action)
     const result = await fetch()
     // Includes expiry during an in-flight GET. A permission-only 403 while
     // access is still current must never initiate a token exchange.
@@ -413,6 +425,10 @@ export function createService({ load, save, request, authRequest, sessions }) {
       await write(next)
       sites=next
       return list()
+    }
+    if (op === 'groups') {
+      if (!old.enabled) reject('站点已暂停，请先开启监听。')
+      return { op, site: old, session: old.authMode === 'admin' ? auth.lookup(old.id,old.url) : null }
     }
     if (op === 'alerts') return { op, site: old, selectedCodes:codeList(args.selectedCodes) }
     // Deliberately return the pending promise in a wrapper. Neither network
@@ -476,6 +492,39 @@ export function createService({ load, save, request, authRequest, sessions }) {
   const deliveries = new WeakMap()
   const pendingReads = new WeakMap()
   let sequence = 0
+
+  // Fixed, user-initiated catalogue lookup. Discard all other AdminGroup
+  // fields and never let a previous account's response populate a new editor.
+  const catalogues = new WeakMap()
+  async function groups(site, session) {
+    const admin = site.authMode === 'admin'
+    const current = () => sites.includes(site) && site.enabled &&
+      (!admin || session && auth.lookup(site.id,site.url) === session)
+    if (!current()) return { authFailed: true }
+    const identity = session || site
+    const previous = catalogues.get(identity)
+    if (previous?.site === site) return previous.job
+    const job = (async () => {
+      let response
+      try { response = await request(site.url + groupListPath, admin ? {bearer:session.token} : site.key) }
+      catch { reject('分组列表读取失败，请稍后重试。') }
+      if (!current()) reject('站点状态已变更，请重新打开分组设置。')
+      const status = response?.status === 200 ? response.data?.code : response?.status
+      if (status === 401) {
+        if (admin) await auth.unauthorized(site, session, response)
+        return { authFailed:true }
+      }
+      if (status === 403) reject('无权读取分组列表，已保留原配置。')
+      if (status === 404) reject('本站不支持分组列表，已保留原配置。')
+      if (status === 429) reject('分组列表请求受限，请稍后重试。')
+      const choices = response?.status === 200 && status === 0 && groupChoices(response.data.data)
+      if (!choices) reject('分组列表暂不可用，已保留原配置。')
+      return choices
+    })()
+    catalogues.set(identity,{site,job})
+    try { return await job }
+    finally { if (catalogues.get(identity)?.job === job) catalogues.delete(identity) }
+  }
 
   // Bound concurrent supplemental count queries, including across overlapping polls.
   const countQueues=new WeakMap()
@@ -610,8 +659,8 @@ export function createService({ load, save, request, authRequest, sessions }) {
     const eligible=()=>sites.includes(site) && (!admin || auth.lookup(site.id,site.url)===session)
     const id=split?++sequence:null
     if (split) deliveries.set(site,{id,session,ready:null})
-    const frameJob = readFrame(site, minutes, read, limits.get(identity), (base, complete) => {
-      if (op==='test') return complete
+    const frameJob = readFrame(site, minutes, read, limits.get(identity), (base, complete, withRange) => {
+      if (op==='test') return complete.then(withRange)
       if (!eligible() || base.authFailed || (split && deliveries.get(site)?.id!==id))
         return {...base,today:null,total:null}
       const canRead = !base.issues.some(x=>/HTTP 423|请求受限|连接失败/.test(x))
@@ -619,10 +668,20 @@ export function createService({ load, save, request, authRequest, sessions }) {
       const ready = (async()=>{
         const report = await complete
         if (report.authFailed || !eligible()) return {...report,today:null,total:null}
+        // Make the new dashboard available to the next fast frame as soon
+        // as possible, even if a slow error query spans multiple cycles.
         const previous=reports.get(identity)
-        if (!previous || previous.at<=report.at) reports.set(identity,{site,at:report.at,frame:report})
-        const [metrics,pricing] = await Promise.all([counts.ready,costFor(identity,site,read,report,{manual})])
-        const out=currentBill({...pricing,...metrics})
+        const record={site,at:report.at,frame:report}
+        if (!previous || previous.at<=report.at) reports.set(identity,record)
+        const range = withRange(report).then(full => {
+          if (full.authFailed && reports.get(identity)===record) reports.delete(identity)
+          else record.frame=full
+          return full
+        })
+        const [metrics,pricing,full] = await Promise.all([counts.ready,costFor(identity,site,read,report,{manual}),range])
+        if (full.authFailed || !eligible()) return {...full,today:null,total:null}
+        const out=currentBill({...pricing,...metrics,e429:full.e429,e529:full.e529,
+          issues:[...new Set([...full.issues,...pricing.issues])]})
         return admin && !auth.fresh(session) ? {...expired(minutes),at:base.at} : out
       })()
       if (!split) return ready
@@ -641,6 +700,7 @@ export function createService({ load, save, request, authRequest, sessions }) {
       if (Array.isArray(action)) return action
       if ('reply' in action) return await action.reply
       const result = await read(action)
+      if (op === 'groups' && !Array.isArray(result)) reject('站点授权已失效，请重新认证。')
       if (op === 'poll' && action.site.authMode === 'admin') {
         const authenticated = !result.authFailed && sites.includes(action.site) && !!action.session &&
           auth.lookup(action.site.id, action.site.url) === action.session

@@ -110,7 +110,8 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
     b.setAttribute('aria-checked',String(set.has(ids[i])))
     b.querySelector('.wp-live').textContent=state.detached.includes(ids[i])?'独立显示':''
    })
-   hint.textContent=limit?'同时最多打开 24 个独立挂件，请减少选择。':single?'每个站点一个窗口，可分别拖动、置顶和关闭。':'汇总和趋势仅显示选中站点，独立窗口保持不变。'
+   $('#wpAll').textContent=n===ids.length?'清空':'全选'
+   hint.textContent=limit?'最多同时打开 24 个挂件':!n?'请选择站点':single?'每站一个独立窗口':''
    close.hidden=single?!openCount:!state.open
    close.textContent=single?'关闭已选 ('+openCount+')':'关闭组合'
    submit.disabled=!n||limit
@@ -134,7 +135,9 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
     const id=ids[+b.dataset.pos],set=selected()
     if(set.has(id))set.delete(id);else set.add(id)
    }else if(b.id==='wpAll'){
-    for(const id of ids)selected().add(id)
+    const set=selected()
+    if(set.size===ids.length)set.clear()
+    else for(const id of ids)set.add(id)
    }else if(b===submit||b===close){
     panel.setAttribute('aria-busy','true')
     const single=mode==='site'

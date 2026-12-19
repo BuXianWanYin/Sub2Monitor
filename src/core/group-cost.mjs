@@ -1,5 +1,22 @@
-// Local display only. The only extra network operation is this fixed read.
+// Local display only. The catalogue is requested explicitly by the editor,
+// never as a side effect of polling or applying a billing rule.
 export const groupSummaryPath='/api/v1/admin/groups/usage-summary'
+export const groupListPath='/api/v1/admin/groups/all'
+export function groupChoices(items,wire=false){
+ if(!Array.isArray(items)||items.length>4096)return null
+ const seen=new Set(),result=[]
+ for(const row of items){
+  const id=row?.id
+  if(!Number.isSafeInteger(id)||id<=0||seen.has(id))return null
+  seen.add(id)
+  const name=typeof row.name==='string'?row.name.trim():''
+  const safe=name&&name.length<=100&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069<>@]|:\/\/|adm_sc_|\bsk[-_]|\bbearer\b/i.test(name)
+  const rate=wire?row.rateMultiplier:row.rate_multiplier
+  // Simple-mode sites may omit the native rate. It is not the user's factor.
+  result.push({id,name:safe?name:'分组 #'+id,rateMultiplier:validMoney(rate)?rate:null})
+ }
+ return result
+}
 const validMoney=n=>Number.isFinite(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER
 export function validRate(id,rate){
  return Number.isSafeInteger(id)&&id>0&&Number.isFinite(rate)&&rate>0&&rate<=1
@@ -86,8 +103,8 @@ const unavailable=(frame,msg)=>({...frame,today:null,total:null,billingAt:null,b
 
 // Retry only on subsequent scheduled polls, without timers or changes to the
 // metrics cadence. Two short recovery opportunities, then normal cooldown.
-const refreshMs=60000,staleMs=120000
-const retryDelays=[10000,20000,refreshMs]
+const cooldownMs=60000,staleMs=120000
+const retryDelays=[10000,20000,cooldownMs]
 const transientCodes=new Set([408,500,502,503,504,520,521,522,523,524])
 const beijing=ms=>new Date(ms+8*3600000).toISOString().slice(11,19)
 function failure(status,business=false){
@@ -152,6 +169,10 @@ export function groupPricing(){
   if(!saved.job&&(t>=saved.until||options.manual===true&&!saved.problem)){
    // A single request per identity. An obsolete operation only touches its
    // discarded cache entry; no operation may cross days or replace a new rule.
+   // Count a successful read from the start of the sample, not the arrival
+   // of the response. Even a short transport delay would otherwise skip a tick.
+   const cadence=[10,15,30,60].includes(site.interval)?site.interval*1000:cooldownMs
+   const started=Number.isFinite(frame.at)&&frame.at<=t?frame.at:t
    saved.job=(async()=>{
     let reply
     try{reply=await read(url+groupSummaryPath)}
@@ -177,7 +198,7 @@ export function groupPricing(){
    })().then(answer=>{
     if(!answer.temporary)saved.good=answer.good??null
     saved.problem=answer.problem??null
-    saved.until=Date.now()+(answer.temporary?retryDelays[saved.retries]:refreshMs)
+    saved.until=answer.good?started+cadence:Date.now()+(answer.temporary?retryDelays[saved.retries]:cooldownMs)
     saved.retries=answer.temporary?Math.min(saved.retries+1,retryDelays.length-1):0
     saved.job=null
    })

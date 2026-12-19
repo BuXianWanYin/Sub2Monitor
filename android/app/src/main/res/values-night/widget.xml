@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="widget_frost_top">#75334C75</color>
+    <color name="widget_frost_bottom">#36132B4E</color>
+    <color name="widget_ring_ok">#24ECB0</color>
+    <color name="widget_ring_warn">#FFCE58</color>
+    <color name="widget_ring_hot">#FF6179</color>
     <color name="widget_bg_start">#E522354F</color>
     <color name="widget_bg_end">#E509142B</color>
     <color name="widget_ink">#F0F4FF</color>

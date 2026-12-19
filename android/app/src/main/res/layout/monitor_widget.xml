@@ -6,6 +6,9 @@
             android:layout_width="16dp" android:layout_height="16dp" android:src="@drawable/widget_icon" android:contentDescription="@null"/>
         <TextView android:id="@+id/widget_title"
             android:layout_width="0dp" android:layout_height="match_parent" style="@style/WidgetTextBase" android:layout_weight="1" android:textStyle="bold" android:textColor="@color/widget_ink" android:text="@string/widget_title" android:textSize="13sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp"/>
+        <TextView android:id="@+id/widget_small_token" style="@style/WidgetDetail"
+            android:layout_width="49dp" android:layout_height="match_parent"
+            android:gravity="end|center_vertical" android:visibility="gone" android:textColor="@color/widget_dim"/>
         <TextView android:id="@+id/widget_online"
             android:layout_width="wrap_content" android:layout_height="match_parent" style="@style/WidgetTextBase" android:maxWidth="64dp" android:textStyle="bold"/>
         <TextView android:id="@+id/widget_time"
@@ -22,6 +25,8 @@
             android:layout_width="0dp" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:layout_weight="1" android:textStyle="bold" android:textColor="@color/widget_ink" />
         <TextView android:id="@+id/widget_available"
             android:layout_width="0dp" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:layout_weight="1" android:gravity="center"/>
+        <TextView android:id="@+id/widget_summary_rate" style="@style/WidgetDetail"
+            android:layout_width="0dp" android:layout_weight="1.4" android:layout_height="15dp" android:gravity="end|center_vertical" android:visibility="gone"/>
         <TextView android:id="@+id/widget_total_cost"
             android:layout_width="0dp" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:layout_weight="1.2" android:gravity="end|center_vertical" />
     </LinearLayout>
@@ -36,7 +41,7 @@
                 <TextView android:id="@+id/widget_users"
                     android:layout_width="wrap_content" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:textStyle="bold" android:textColor="@color/widget_ink" />
                 <TextView android:id="@+id/widget_label"
-                    android:layout_width="0dp" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:layout_weight="1" android:layout_marginStart="5dp" android:text="@string/widget_users_label"/>
+                    android:layout_width="0dp" android:layout_height="17dp" style="@style/WidgetDetail" android:layout_weight="1" android:layout_marginStart="5dp" android:text="@string/widget_users_label"/>
             </LinearLayout>
             <FrameLayout
                 android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" >
@@ -47,15 +52,54 @@
             </FrameLayout>
             <TextView android:id="@+id/widget_capacity"
                 android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:textStyle="bold"/>
-            <TextView android:id="@+id/widget_cost"
-                android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:textColor="@color/widget_blue"/>
             <TextView android:id="@+id/widget_traffic"
-                android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/WidgetTextBase" />
+                android:layout_width="match_parent" android:layout_height="14dp" style="@style/WidgetDetail" android:visibility="gone"/>
+            <TextView android:id="@+id/widget_small_resources"
+                android:layout_width="match_parent" android:layout_height="14dp" style="@style/WidgetDetail" android:visibility="gone"/>
+            <TextView android:id="@+id/widget_small_quality"
+                android:layout_width="match_parent" android:layout_height="14dp" style="@style/WidgetDetail" android:visibility="gone"/>
+            <TextView android:id="@+id/widget_cost"
+                android:layout_width="match_parent" android:layout_height="16dp" style="@style/WidgetDetail" android:autoSizeMaxTextSize="13sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/widget_lifetime"
+                android:layout_width="match_parent" android:layout_height="16dp" style="@style/WidgetDetail"/>
             <TextView android:id="@+id/widget_tokens"
                 android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/WidgetTextBase" />
         </LinearLayout>
+        <LinearLayout android:id="@+id/widget_single_stats"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.16"
+            android:gravity="center_vertical" android:layout_marginStart="6dp" android:orientation="vertical"
+            android:background="@drawable/widget_frost" android:paddingStart="6dp" android:paddingEnd="6dp">
+            <TextView android:id="@+id/widget_single_rate" style="@style/WidgetDetail"
+                android:layout_width="match_parent" android:layout_height="16dp" android:gravity="center"/>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="16dp" android:gravity="center_vertical">
+                <ImageView android:id="@+id/single_cpu_ring" android:layout_width="10dp" android:layout_height="10dp" android:contentDescription="@null" />
+                <TextView android:id="@+id/single_cpu" style="@style/WidgetDetail"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="3dp"/>
+                <ImageView android:id="@+id/single_ram_ring" android:layout_width="10dp" android:layout_height="10dp" android:contentDescription="@null" />
+                <TextView android:id="@+id/single_ram" style="@style/WidgetDetail"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:layout_marginStart="3dp"/>
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="16dp">
+                <TextView android:id="@+id/single_sla" style="@style/WidgetDetail"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"/>
+                <TextView android:id="@+id/single_ttft" style="@style/WidgetDetail"
+                    android:layout_width="0dp" android:layout_weight="1.1" android:layout_height="match_parent" android:gravity="end|center_vertical"/>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_columns"
+            android:layout_width="0dp" android:layout_height="match_parent" android:orientation="horizontal"
+            android:layout_weight="1" android:visibility="gone"/>
         <LinearLayout android:id="@+id/widget_rows"
-            android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:layout_weight="1.6"/>
+            android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:layout_weight="3"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_finance" android:visibility="gone"
+        android:layout_width="match_parent" android:layout_height="20dp" android:orientation="horizontal">
+        <TextView android:id="@+id/widget_footer_today" style="@style/WidgetDetail"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.1"/>
+        <TextView android:id="@+id/widget_footer_lifetime" style="@style/WidgetDetail"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.2" android:gravity="center"/>
+        <TextView android:id="@+id/widget_footer_tokens" style="@style/WidgetDetail"
+            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="end|center_vertical"/>
     </LinearLayout>
     <TextView android:id="@+id/widget_small_time"
         android:layout_width="match_parent" android:layout_height="wrap_content" style="@style/WidgetTextBase" android:gravity="end|center_vertical" android:visibility="gone" android:textSize="10sp"/>

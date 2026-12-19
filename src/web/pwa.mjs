@@ -1,5 +1,5 @@
 import {readBudget,requestFailure} from '../core/transport-budget.mjs'
-import {groupSummaryPath,ruleFields} from '../core/group-cost.mjs'
+import {groupSummaryPath,groupListPath,ruleFields} from '../core/group-cost.mjs'
 import {validErrorRoute} from '../core/codes.mjs'
 import { createService, ServiceError } from '../core/service.mjs'
 import { ALERT_PATH } from '../core/alerts.mjs'
@@ -10,7 +10,7 @@ const allowed = new Set([
   '/api/v1/admin/ops/user-concurrency',
   '/api/v1/admin/ops/account-availability',
   '/api/v1/admin/dashboard/stats',
-  ALERT_PATH,groupSummaryPath
+  ALERT_PATH,groupSummaryPath,groupListPath
 ])
 const overview = '/api/v1/admin/ops/dashboard/overview'
 const maxBytes = 8 * 1024 * 1024
@@ -29,6 +29,7 @@ function guard(raw, app) {
 }
 
 function approvedPath(u) {
+  if (u.pathname === groupListPath) return u.href === u.origin + groupListPath
   const route = u.pathname + u.search
   if (allowed.has(route)||validErrorRoute(route)) return true
   if (u.pathname !== overview) return false
@@ -76,6 +77,7 @@ function payloadFor(op, input, host) {
   const { id, minutes } = input
   switch (op) {
     case 'list': return {}
+    case 'groups': return {id}
     case 'setCostRule': return {id,...ruleFields(input),clear:input.clear===true}
     case 'test':
     case 'save': {

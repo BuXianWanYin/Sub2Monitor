@@ -18,7 +18,7 @@ export function prepareDialog(dialog,app){
  dialog.setAttribute('aria-modal','true')
  dialog.style.cssText='display:none;position:fixed;z-index:1000;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;max-height:calc(100vh - 40px)'
  let prior
- const focusables=()=>[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),a[href],[tabindex="0"]')].filter(n=>n.getClientRects().length)
+ const focusables=()=>[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),a[href],summary,[tabindex="0"]')].filter(n=>n.getClientRects().length)
  const cancel=()=>dialog.dispatchEvent(new Event('cancel',{cancelable:true}))
  shade.addEventListener('click',cancel)
  dialog.addEventListener('keydown',e=>{

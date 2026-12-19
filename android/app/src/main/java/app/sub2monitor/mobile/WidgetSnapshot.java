@@ -32,7 +32,14 @@ final class WidgetSnapshot {
     final List<Site> sites = new ArrayList<>();
     long[] points = new long[0];
     String color = "";
-    double today = -1;
+    double today = -1, lifetime = -1;
+    double cpu = -1, ram = -1, sla = -1;
+    long ttft = -1;
+
+    static double percentage(Object raw) {
+        double d = cost(raw);
+        return d <= 100 ? d : -1;
+    }
     long rpm = -1, tpm = -1, tokens = -1;
 
     Site find(String id) {

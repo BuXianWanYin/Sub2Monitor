@@ -376,3 +376,48 @@ test('summary-only IPC ignores unrelated rows, but never drops updated counts, t
  assert.equal(reports.length,again+1)
 })
 
+
+
+test('Mac glass widgets accept the initial click, preserve pin/size and stay independent',async t=>{
+ const {start,wins,visits,moveScreen}=setup(t)
+ const c=start({platform:'darwin'})
+ await c.invoke({...data,action:'open',mode:'vertical'})
+ await c.invoke({...data,action:'open',mode:'site',ids:[S2]})
+ const [group,site]=wins
+ for(const w of wins){
+   assert.equal(w.opts.acceptFirstMouse,true)
+   assert.equal(w.opts.roundedCorners,false)
+   assert.equal(w.opts.transparent,true)
+   assert.equal(w.opts.backgroundColor,'#00000000')
+   assert.equal(w.opts.show,false)
+   assert.equal(w.showing,true)
+   assert.equal(w.listenerCount('move'),1)
+   assert.equal(w.listenerCount('moved'),0)
+ }
+ group.send('settings')
+ assert.deepEqual(visits,['main','settings'])
+ site.send('pin')
+ site.send('size')
+ assert.equal(site.top,false)
+ assert.equal(group.top,true)
+ assert.equal(site.rect.width,365)
+ site.setBounds({...site.rect,x:-712,y:260})
+ site.emit('move')
+ moveScreen()
+ assert.equal(site.rect.x,0)
+ assert.equal(site.rect.y,260)
+ site.send('close')
+ assert.deepEqual(c.status().detached,[])
+ assert.equal(c.status().open,true)
+ assert.equal(group.isDestroyed(),false)
+})
+
+test('Windows retains the existing glass host and native move completion',async t=>{
+ const {start,wins}=setup(t)
+ const c=start({platform:'win32'})
+ await c.invoke({...data,action:'open',mode:'vertical'})
+ const [group]=wins
+ assert.equal(group.opts.acceptFirstMouse,undefined)
+ assert.equal(group.opts.roundedCorners,undefined)
+ assert.equal(group.listenerCount('moved'),1)
+})

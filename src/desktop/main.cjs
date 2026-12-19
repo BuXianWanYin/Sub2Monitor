@@ -34,7 +34,7 @@ const copies = require('./account-copy.cjs').accountCopies(clipboard);
 const updater = createUpdater(app.getVersion(),globalThis.fetch,url=>shell.openExternal(url));
 const channel = 'monitor:invoke';
 const wire = require('../core/frame-delta.mjs').desktopFrames();
-const operations = new Set(['list', 'poll', 'supplements', 'alerts', 'setCostRule', 'test', 'save', 'remove', 'toggle', 'move', 'login', 'verify2fa', 'cancelLogin', 'logout']);
+const operations = new Set(['list', 'poll', 'supplements', 'alerts', 'groups', 'setCostRule', 'test', 'save', 'remove', 'toggle', 'move', 'login', 'verify2fa', 'cancelLogin', 'logout']);
 let win, tray;
 let quitting = false;
 let smokeDone = false;
@@ -77,6 +77,7 @@ function control(action) {
     case 'close': if (tray) win.hide(); else setImmediate(end); break;
     case 'quit': setImmediate(end); break;
     case 'isPinned': break;
+    case 'hasTray': return !!tray;
     case 'wide': return mainLayout.toggle();
     case 'isWide': return mainLayout.isWide();
     default: throw new Error('Unknown window action');
@@ -142,6 +143,13 @@ async function createBridge() {
       }
       if ((op === 'update' || op === 'release') && !smoke) return {ok:true,value:await updater(op,payload)};
       if (demo || !operations.has(op)) return { ok: false, error: '当前模式不支持该操作。' };
+      // A group list is not a roster. Never feed it to the notification,
+      // clipboard, frame or diagnostics caches, all of which track sites.
+      if (op === 'groups') {
+        if (typeof payload?.id !== 'string') return { ok: false };
+        const value = rendererResult(op, await service(op, { id: payload.id }));
+        return { ok: true, value };
+      }
       // Only an existing local site ID can be selected; credentials, origin,
       // pagination and range are fixed; status codes must be from our allowlist.
       if (op === 'alerts') {

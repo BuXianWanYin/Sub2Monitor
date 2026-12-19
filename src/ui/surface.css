@@ -198,3 +198,92 @@ body.desktop #app.prismatic{border-radius:19px}
   #app.prismatic #strip button{min-height:33px}
   #app.prismatic .filters button{min-height:30px}
 }
+
+/* Desktop · mist glass. Paint to the edge of the native host; on Windows
+   a second CSS radius otherwise exposes pale acrylic outside the clipped app.
+   Keep normal OS shadows, resize hit targets and the macOS window mask. */
+body.desktop.win32 #app,
+body.desktop.win32 #app.prismatic{border-radius:0;border:0}
+body.desktop #app{
+  --shell-inset:6px;
+  --glass-edge:var(--content-edge,calc(var(--pad) + 2px));
+  --glass-pad:calc(var(--glass-edge) - var(--shell-inset));
+  --mist-ink:#101927;
+  --mist-muted:#425268;
+  --mist-hairline:#bdcbdc9c;
+  --mist-light:inset 0 0 0 1px #ffffffc7,inset 0 1px 0 #ffffffad,0 2px 5px #37557713;
+  border:0;
+  background:radial-gradient(ellipse at 80% 8%,#d8e7f77a,transparent 49%),
+             radial-gradient(ellipse at 12% 66%,#ece6f481,transparent 54%),#edf1f7df;
+  color:var(--mist-ink)
+}
+body.desktop #app>header{
+  background:transparent;color:var(--mist-ink);box-shadow:none;
+  padding-bottom:var(--shell-inset)
+}
+body.desktop #app #title{
+  background:transparent;
+  padding:7px calc(var(--glass-edge) - 6px) 6px var(--glass-edge)
+}
+body.desktop #app #title .brandmark{filter:saturate(1.05) brightness(.83)}
+body.desktop #app #tools .ico{color:#182539}
+body.desktop #app #tools .sep{background:var(--mist-hairline)}
+body.desktop #app #tools .ico:hover,body.desktop #app #usage:hover{background:#cbd7eb91}
+body.desktop #app #tools .ico.on{color:#145ef1;background:#dbe7ff}
+body.desktop #app #tools [data-act=close]:hover{color:#b61d35;background:#ffe0e5}
+body.desktop #app #online{color:#1e3346;font-weight:600}
+body.desktop #app #online::before{background:#00bc72;box-shadow:0 0 0 3px #00bc7212}
+body.desktop #app #online.wait::before{background:#e39114;box-shadow:none}
+body.desktop #app #summary{
+  position:relative;isolation:isolate;margin-inline:var(--shell-inset);
+  border-radius:15px;box-shadow:var(--mist-light);
+  background:#ffffff6b
+}
+body.desktop #app #primaryStats{
+  --primary-size:clamp(27px,7.2vw,50px);
+  grid-template-columns:32% 34% 34%;
+  padding:12px var(--glass-pad) 11px
+}
+body.desktop #app #primaryStats>div+div{padding-left:clamp(12px,4.45vw,38px)}
+body.desktop #app #primaryStats>div+div::before{background:var(--mist-hairline)}
+body.desktop #app #primaryStats>div>span{color:#233045;font-weight:600}
+body.desktop #app #primaryStats strong{color:var(--mist-ink);text-shadow:none}
+body.desktop #app #supply em,body.desktop #app #supply b{
+  white-space:nowrap;color:var(--mist-muted);align-self:baseline
+}
+body.desktop #app #supply b{display:inline;font-weight:600}
+body.desktop #app #supply .deficit{color:#c42a47}
+body.desktop #app .tide-row{
+  position:absolute;z-index:2;inset:6px 6px auto auto;
+  height:27px;padding:0
+}
+body.desktop #app #usage{
+  color:var(--mist-muted);width:27px;height:27px;
+  padding:0;border-radius:8px
+}
+body.desktop #app #billing{
+  margin-inline:var(--glass-pad);padding:9px 0 11px;
+  border-top:1px solid var(--mist-hairline)
+}
+body.desktop #app #billing span{color:var(--mist-muted)}
+body.desktop #app #billing b{color:var(--mist-ink);letter-spacing:-.025em}
+body.desktop #app #cards:is(.board-prism,.board-prism-compact){padding-left:var(--shell-inset)}
+body.desktop #app #cards article.pr-card,
+body.desktop #app.prismatic #alerts{border-radius:15px;box-shadow:var(--mist-light)}
+body.desktop #app #cards article.pr-card{
+  background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--color) 4%,transparent),transparent 65%),#ffffffaa
+}
+body.desktop #app.prismatic #alerts{background:#ffffffb8}
+body.desktop #app.prismatic #ranges button[aria-pressed=true]{background:#243246}
+body.desktop #app.prismatic footer{background:transparent;box-shadow:none}
+@media(max-width:440px){
+  body.desktop #app #primaryStats>div+div{padding-left:10px}
+  body.desktop #app #primaryStats>div>span{font-size:12px}
+  body.desktop #app #title{padding-inline:12px 7px}
+}
+@media(max-height:650px){
+  body.desktop #app #title{padding-block:3px}
+  body.desktop #app #primaryStats{--primary-size:clamp(24px,5vw,36px);padding-block:6px}
+  body.desktop #app #billing{padding-block:5px}
+  body.desktop #app .tide-row{top:1px}
+}

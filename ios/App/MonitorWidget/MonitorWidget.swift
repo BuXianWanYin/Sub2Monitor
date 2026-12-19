@@ -39,7 +39,7 @@ struct SiteQuery: EntityQuery {
 struct MonitorConfiguration: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "监控概览"
     @Parameter(title: "监控范围") var site: MonitorSite?
-    @Parameter(title: "隐藏消费金额", default: true) var hideAmounts: Bool
+    @Parameter(title: "显示消费金额", default: true) var showAmounts: Bool
 }
 
 struct MonitorEntry: TimelineEntry {
@@ -50,23 +50,26 @@ struct MonitorEntry: TimelineEntry {
     let stale: Bool
     let missingSite: Bool
     let missingGroup: Bool
+    let refreshNote: String?
+    let refreshID: String?
 
-    init(_ data: WidgetData?, at date: Date, site: MonitorSite? = nil, hideAmounts: Bool = true) {
+    init(_ data: WidgetData?, at date: Date, site: MonitorSite? = nil, hideAmounts requestedHide: Bool = true,
+         display: WidgetLocalRefresh.Display = WidgetLocalRefresh.display) {
         self.date = date
-        let all = (site ?? .all).id == MonitorSite.all.id
-        var selected = all ? data?.summary : data?.sites.first { $0.id == site?.id }
+        let hideAmounts = requestedHide || !display.amounts
+        let target = WidgetPresentation.refreshID(site?.id)
+        refreshID = target
+        refreshNote = display.note(for: target, at: date)
+        let all = target == nil
+        let selected = all ? data?.summary : data?.sites.first { $0.id == target }
         let old = selected?.sampledAt.map { date.timeIntervalSince($0) >= WidgetData.freshness } ?? false
         stale = old
         missingSite = data != nil && selected == nil
         missingGroup = data == nil && WidgetData.fileURL == nil
         hidden = hideAmounts
-        // Hidden amounts never enter a rendered timeline, even as accessibility labels.
-        if hideAmounts || old { selected?.today = nil }
-        stats = selected
-        rows = all ? (data?.sites.prefix(3).map { item in
-            var row = item
-            row.today = nil
-            return row
+        stats = selected.map { WidgetPresentation.projected($0, hideAmounts: hideAmounts, at: date) }
+        rows = all ? (data?.sites.prefix(3).map {
+            WidgetPresentation.projected($0, hideAmounts: hideAmounts, at: date)
         } ?? []) : []
     }
 }
@@ -83,19 +86,21 @@ struct MonitorProvider: AppIntentTimelineProvider {
             let site = context.family == .systemSmall ? MonitorSite(id: "s2", name: "S2") : nil
             return MonitorEntry(sample, at: now, site: site)
         }
-        return MonitorEntry(WidgetData.read(), at: now, site: configuration.site, hideAmounts: configuration.hideAmounts)
+        return MonitorEntry(WidgetData.read(), at: now, site: configuration.site, hideAmounts: !configuration.showAmounts)
     }
 
     func timeline(for configuration: MonitorConfiguration, in context: Context) async -> Timeline<MonitorEntry> {
         let data = WidgetData.read()
+        let display = WidgetLocalRefresh.display
         func entry(_ date: Date) -> MonitorEntry {
-            MonitorEntry(data, at: date, site: configuration.site, hideAmounts: configuration.hideAmounts)
+            MonitorEntry(data, at: date, site: configuration.site, hideAmounts: !configuration.showAmounts,
+                         display: display)
         }
         let current = entry(.now)
-        var entries = [current]
-        if !current.stale, let sample = current.stats?.sampledAt {
-            entries.append(entry(sample.addingTimeInterval(WidgetData.freshness)))
-        }
+        let visible = [current.stats].compactMap { $0 } + current.rows
+        let changes = WidgetPresentation.transitions(after: current.date, visible: visible,
+                                                      noteEnd: current.refreshNote == nil ? nil : display.end)
+        let entries = [current] + changes.map(entry)
         // The host pushes changes. A retry also recovers a protected file after unlock.
         return Timeline(entries: entries, policy: .after(current.date.addingTimeInterval(15 * 60)))
     }
@@ -103,20 +108,38 @@ struct MonitorProvider: AppIntentTimelineProvider {
     private func galleryData(at date: Date) -> WidgetData {
         func sample(_ name: String?, _ color: String?, _ available: Double, _ points: [Int]) -> WidgetStats {
             let count = name == nil ? 3 : 1
+            let load: (need: Double, rpm: Double, tpm: Double, tokens: Double)
+            let quality: (cpu: Double, ram: Double, sla: Double, ttft: Double)
+            switch name ?? "" {
+            case "S2":
+                load = (94, 3600, 236_800_000, 410_000_000_000)
+                quality = (46, 67, 99.92, 740)
+            case "S4":
+                load = (60, 2200, 128_400_000, 212_000_000_000)
+                quality = (80, 90, 99.68, 1160)
+            case "P1":
+                load = (26, 1200, 64_800_000, 22_770_000_000)
+                quality = (93, 74, 99.97, 620)
+            default:
+                load = (180, 7000, 430_000_000, 644_770_000_000)
+                quality = (0, 0, 0, 0)
+            }
             return WidgetStats(
                 id: name?.lowercased(), name: name, color: color, online: count, total: count,
                 at: Int64(date.timeIntervalSince1970 * 1000), minutes: 15, users: Double(points.last ?? 0),
-                available: available, need: nil, rpm: 3949, tpm: 26000000, today: nil, tokens: 86200000,
-                cpu: 39, ram: 57, sla: 99.98, ttft: 598, points: points,
+                available: available, need: load.need, rpm: load.rpm, tpm: load.tpm,
+                today: nil, tokens: load.tokens,
+                cpu: quality.cpu, ram: quality.ram, sla: quality.sla, ttft: quality.ttft,
+                points: points,
                 codes: nil, values: nil, limits: nil, coverage: nil, e429: nil, e529: nil
             )
         }
         let sites = [
-            sample("S2", "#00b978", 146, [331, 386, 355, 448, 522, 419, 606, 641, 538, 611, 697, 663, 765]),
+            sample("S2", "#00b978", 174, [331, 386, 355, 448, 522, 419, 606, 641, 538, 611, 697, 663, 765]),
             sample("S4", "#087dff", 71, [302, 237, 267, 312, 259, 282, 265, 339, 311, 272, 324, 318, 369]),
             sample("P1", "#9843ff", 54, [180, 223, 290, 207, 249, 249, 312, 283, 256, 225, 253, 316, 293])
         ]
-        return WidgetData(summary: sample(nil, nil, 271, [1427]), sites: sites)
+        return WidgetData(summary: sample(nil, nil, 299, [1427]), sites: sites)
     }
 }
 
@@ -169,6 +192,49 @@ private struct Crystal: View {
     }
 }
 
+// WidgetKit archives SwiftUI snapshots, so use plain paths rather than
+// depending on Canvas' drawing closure being evaluated by the widget host.
+private struct TrendPath: Shape {
+    enum Part: Sendable { case area, line, end }
+    let samples: [Int]
+    let part: Part
+    let inset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        guard samples.count > 1, rect.width > 0, rect.height > 0,
+              let low = samples.min(), let high = samples.max() else { return Path() }
+        let pad = min(inset, min(rect.width, rect.height) / 4)
+        let plot = rect.insetBy(dx: pad, dy: pad)
+        let step = plot.width / CGFloat(samples.count - 1)
+        func position(_ index: Int) -> CGPoint {
+            let fraction: CGFloat = high == low ? 0.5 : CGFloat(samples[index] - low) / CGFloat(high - low)
+            return CGPoint(x: plot.minX + CGFloat(index) * step, y: plot.maxY - fraction * plot.height)
+        }
+        if part == .end {
+            let end = position(samples.count - 1)
+            let radius = pad * 0.64
+            return Path(ellipseIn: CGRect(x: end.x - radius, y: end.y - radius,
+                                          width: 2 * radius, height: 2 * radius))
+        }
+        var result = Path()
+        var previous = position(0)
+        result.move(to: previous)
+        for index in 1..<samples.count {
+            let next = position(index)
+            let mid = (previous.x + next.x) / 2
+            result.addCurve(to: next, control1: CGPoint(x: mid, y: previous.y),
+                            control2: CGPoint(x: mid, y: next.y))
+            previous = next
+        }
+        if part == .area {
+            result.addLine(to: CGPoint(x: plot.maxX, y: rect.maxY))
+            result.addLine(to: CGPoint(x: plot.minX, y: rect.maxY))
+            result.closeSubpath()
+        }
+        return result
+    }
+}
+
 private struct Sparkline: View {
     let points: [Int]
     let minutes: Int
@@ -192,58 +258,68 @@ private struct Sparkline: View {
         offline = false
     }
 
+    @Environment(\.colorScheme) private var scheme
+    private var inset: CGFloat { expanded ? 6.5 : 4.5 }
+
     var body: some View {
-        if offline || points.isEmpty {
-            Text(offline ? "离线" : "暂无趋势")
-                .font(.caption2).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            Canvas { context, size in
-                let radius: CGFloat = expanded ? 4 : 2.8
-                let weight: CGFloat = expanded ? 2.7 : 1.8
-                let inset = radius + weight
-                guard size.width > 2 * inset, size.height > 2 * inset,
-                      let low = points.min(), let high = points.max() else { return }
-                let step = (size.width - inset * 2) / CGFloat(max(1, points.count - 1))
-                let samples = points.enumerated().map { index, value -> CGPoint in
-                    let ratio: CGFloat = high == low ? 0.5 : CGFloat(value - low) / CGFloat(high - low)
-                    return CGPoint(x: size.width - inset - CGFloat(points.count - 1 - index) * step,
-                                   y: inset + (1 - ratio) * (size.height - inset * 2))
+        Group {
+            if offline || points.isEmpty {
+                Text(offline ? "离线" : "暂无趋势")
+                    .font(.caption2).foregroundStyle(.secondary)
+            } else if points.count == 1 {
+                HStack(spacing: 3) {
+                    Circle().fill(tint).frame(width: 6, height: 6).widgetAccentable()
+                    Text("采样中").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
                 }
-                guard let first = samples.first, let end = samples.last else { return }
-                // Horizontal tangents stay inside each observed interval; never invent peaks.
-                var line = Path()
-                line.move(to: first)
-                for (a, b) in zip(samples, samples.dropFirst()) {
-                    let mid = (a.x + b.x) * 0.5
-                    line.addCurve(to: b, control1: CGPoint(x: mid, y: a.y), control2: CGPoint(x: mid, y: b.y))
+                .accessibilityElement(children: .combine)
+            } else {
+                ZStack {
+                    TrendPath(samples: points, part: .area, inset: inset)
+                        .fill(LinearGradient(colors: [tint.opacity(0.35), tint.opacity(0.015)],
+                                             startPoint: .top, endPoint: .bottom))
+                    TrendPath(samples: points, part: .line, inset: inset)
+                        .stroke(tint, style: StrokeStyle(lineWidth: expanded ? 2.7 : 1.9, lineCap: .round))
+                    TrendPath(samples: points, part: .end, inset: inset)
+                        .fill(scheme == .dark ? Color.black : Color.white)
+                    TrendPath(samples: points, part: .end, inset: inset)
+                        .stroke(tint, lineWidth: expanded ? 2.7 : 1.8)
                 }
-                let ring = CGRect(x: end.x - radius, y: end.y - radius, width: radius * 2, height: radius * 2)
-                var clip = Path(CGRect(origin: .zero, size: size))
-                clip.addEllipse(in: ring)
-                context.clip(to: clip, style: FillStyle(eoFill: true))
-                var area = line
-                area.addLine(to: CGPoint(x: end.x, y: size.height))
-                area.addLine(to: CGPoint(x: first.x, y: size.height))
-                area.closeSubpath()
-                let fade = Gradient(colors: [tint.opacity(0.32), tint.opacity(0.02)])
-                context.fill(area, with: .linearGradient(fade, startPoint: .zero,
-                                                        endPoint: CGPoint(x: 0, y: size.height)))
-                context.stroke(line, with: .color(tint), style: StrokeStyle(lineWidth: weight, lineCap: .round))
-                // The inner half is clipped, leaving the actual glass visible at the centre.
-                context.stroke(Path(ellipseIn: ring), with: .color(tint), lineWidth: weight * 2)
+                .widgetAccentable()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("最近 \(minutes) 分钟并发趋势")
             }
-            .widgetAccentable()
-            .accessibilityLabel("最近 \(minutes) 分钟并发趋势")
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
     }
 }
 
-// Small widgets have a single tap target, set by widgetURL on the root.
-// Larger widgets and the expanded Live Activity also support a dedicated Link.
+// The widget extension, not the dashboard, performs this user-initiated action.
+// The existing Live Activity link remains separate.
+#if os(iOS)
+struct RefreshMonitorIntent: AppIntent {
+    static var title: LocalizedStringResource = "刷新监控"
+    static var openAppWhenRun: Bool { false }
+    static var isDiscoverable: Bool { false }
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresLocalDeviceAuthentication }
+
+    @Parameter(title: "站点") var siteID: String?
+    init() {}
+    init(_ id: String?) { self.siteID = id }
+
+    func perform() async throws -> some IntentResult {
+        if let siteID, WidgetSiteRoute.destination(siteID) == nil { return .result() }
+        await WidgetLocalRefresh.refresh(siteID: siteID)
+        return .result()
+    }
+}
+#endif
+
 private struct RefreshControl: View {
     var wholeCard = false
     var showTitle = true
+    var roomier = false
+    var targetID: String? = nil
 
     private var label: some View {
         HStack(spacing: 4) {
@@ -257,64 +333,69 @@ private struct RefreshControl: View {
         .background(Color.primary.opacity(0.09), in: Capsule())
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("打开 Sub2Monitor 刷新")
+        .accessibilityLabel(roomier ? "在桌面刷新监控" : "打开 Sub2Monitor 刷新")
     }
 
     var body: some View {
-        if wholeCard {
+        if roomier {
+#if os(iOS)
+            Button(intent: RefreshMonitorIntent(targetID)) {
+                label.frame(minWidth: wholeCard ? 30 : 44, minHeight: showTitle ? 38 : 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, showTitle ? -6 : -5)
+#else
             label
+#endif
         } else {
             Link(destination: refreshURL) { label }
         }
     }
 }
 
+// A pale glass tile in daylight, a smoked pane after dark. Shape and tint
+// are local to the tile, so iOS can still tint/remove the widget container.
+private struct SitePane: View {
+    let tint: Color
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        let pane = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        pane.fill(dark ? Color.white.opacity(0.055) : Color.white.opacity(0.43))
+            .overlay(pane.fill(LinearGradient(colors: [tint.opacity(dark ? 0.08 : 0.06), Color.clear],
+                                              startPoint: .leading, endPoint: .trailing)))
+            .overlay(pane.strokeBorder(Color.white.opacity(dark ? 0.11 : 0.68), lineWidth: 0.75))
+    }
+}
+
 private struct MonitorView: View {
     let entry: MonitorEntry
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
     private var wide: Bool { family == .systemExtraLarge }
     private var small: Bool { family == .systemSmall }
     private var medium: Bool { family == .systemMedium }
-    // StandBy removes the widget background. Suppress site labels and
-    // amounts there in addition to the system's privacy redaction.
+    private var night: Bool { scheme == .dark }
     private var hideAmounts: Bool { entry.hidden || !showsBackground }
 
     var body: some View {
         Group {
             if let stats = entry.stats {
                 if small {
-                    VStack(alignment: .leading, spacing: 3) {
-                        heading(stats)
-                        headline(stats, size: 35)
-                        Sparkline(stats: stats)
-                        HStack {
-                            capacity(stats)
-                            Spacer(minLength: 2)
-                            if hideAmounts {
-                                Text(stats.id == nil ? "\(stats.online)/\(stats.total) 在线" : "\(stats.minutes) 分钟")
-                                    .font(.system(size: 10)).foregroundStyle(.secondary)
-                            }
-                        }
-                        if !hideAmounts {
-                            Text("今日 \(amount(stats))").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                        }
-                    }
+                    compactCard(WidgetPresentation.loneSite(summary: stats, rows: entry.rows) ?? stats)
+                } else if family == .systemLarge {
+                    largeBoard(stats)
+                } else if medium, let only = WidgetPresentation.loneSite(summary: stats, rows: entry.rows) {
+                    mediumDetail(only)
                 } else if stats.id != nil || entry.rows.isEmpty {
                     detail(stats)
-                } else if wide {
-                    HStack(spacing: 24) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            heading(stats)
-                            headline(stats, size: 50)
-                            capacity(stats)
-                            Spacer(minLength: 0)
-                            metric("今日消费", amount(stats), size: 25)
-                            metric("今日 Token", compact(stats.tokens), size: 25)
-                        }.frame(maxWidth: 250, alignment: .leading)
-                        Divider()
-                        siteRows().frame(maxWidth: .infinity)
-                    }
+                } else if medium {
+                    miniBoard(stats)
+                } else if wide && !night {
+                    splitBoard(stats)
                 } else {
                     overview(stats)
                 }
@@ -326,44 +407,86 @@ private struct MonitorView: View {
                         .font(.headline)
                     Text(entry.missingGroup ? "请检查签名与共享组" : entry.missingSite ? "编辑小组件选择站点" : "解锁后打开应用刷新")
                         .font(.caption).foregroundStyle(.secondary)
-                    RefreshControl(wholeCard: small)
+                    if !entry.missingSite && !entry.missingGroup {
+                        RefreshControl(wholeCard: small, roomier: true, targetID: entry.refreshID)
+                    }
                 }
             }
         }
         .fontDesign(.rounded)
         .lineLimit(1)
-        .minimumScaleFactor(0.65)
+        .minimumScaleFactor(0.7)
         .dynamicTypeSize(...DynamicTypeSize.large)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(small || medium ? 12 : 18)
+        .padding(small ? 8 : medium ? 7 : wide ? 14 : 11)
         .privacySensitive()
         .containerBackground(for: .widget) { Crystal(tint: entry.stats?.tint ?? .mint) }
-        .widgetURL(refreshURL)
+        .widgetURL(primaryDestination)
+    }
+
+    private var primaryDestination: URL {
+        guard !small, showsBackground, let stats = entry.stats else { return refreshURL }
+        let site = WidgetPresentation.loneSite(summary: stats, rows: entry.rows) ?? stats
+        return WidgetSiteRoute.destination(site.id) ?? refreshURL
+    }
+
+    @ViewBuilder private func siteLink<Content: View>(_ site: WidgetStats,
+                                                     @ViewBuilder content: () -> Content) -> some View {
+        if showsBackground, let destination = WidgetSiteRoute.destination(site.id) {
+            Link(destination: destination) {
+                content().contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityHint("打开站点详情")
+        } else {
+            content()
+        }
+    }
+
+    private func badge(_ stats: WidgetStats) -> some View {
+        let name = stats.id == nil ? "全站" : (showsBackground ? stats.name ?? "单站" : "单站")
+        return HStack(spacing: 5) {
+            if !night {
+                Circle().fill(stats.tint).frame(width: 7, height: 7).widgetAccentable()
+            }
+            Text(name).font(.system(size: medium ? 11 : wide || small ? 14 : 12, weight: .bold))
+        }
+        .padding(.horizontal, night ? 7 : 0)
+        .padding(.vertical, night ? 1 : 0)
+        .background(Capsule().fill(stats.tint.opacity(night ? 0.45 : 0)))
     }
 
     private func heading(_ stats: WidgetStats) -> some View {
-        HStack(spacing: small ? 4 : 6) {
-            dot(stats)
-            Text(stats.id == nil ? "全站" : (showsBackground ? stats.name ?? "单站" : "单站"))
-                .font(.system(size: small ? 14 : 16, weight: .bold))
+        HStack(spacing: small ? 4 : 7) {
+            badge(stats)
             if stats.id == nil && !small {
                 Text("\(stats.online)/\(stats.total) 在线").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             timestamp(stats)
-            RefreshControl(wholeCard: small, showTitle: !small)
+            RefreshControl(wholeCard: small, showTitle: !small && !medium, roomier: true, targetID: entry.stats?.id)
         }
     }
 
-    private func timestamp(_ stats: WidgetStats) -> some View {
+    private func timestamp(_ stats: WidgetStats, condensed: Bool = false) -> some View {
         HStack(spacing: 3) {
             if let date = stats.sampledAt {
-                if entry.stale {
-                    Text("旧快照").foregroundStyle(.orange)
-                } else if !small {
-                    Image(systemName: "clock")
+                let collecting = stats.points.count < 2 && stats.users != nil
+                if let message = entry.refreshNote, !small {
+                    Text(message).font(.system(size: 10, weight: .medium))
+                        .frame(maxWidth: condensed || medium ? 66 : 112)
+                } else if condensed {
+                    Image(systemName: entry.stale ? "clock.badge.exclamationmark" :
+                            (collecting ? "clock" : "checkmark.circle"))
+                        .foregroundStyle(entry.stale ? Color.orange : (collecting ? .secondary : .green))
+                        .accessibilityLabel(entry.stale ? "已过期" : (collecting ? "采样中" : "已更新"))
+                } else if entry.stale {
+                    Text("已过期").foregroundStyle(.orange)
+                } else if !small && !medium {
+                    Text(collecting ? "采样中" : "已更新")
                 }
-                if !small || !entry.stale {
+                if (entry.refreshNote == nil || (!condensed && !medium)) && (!small || !entry.stale) {
                     if entry.stale && !Calendar.current.isDate(date, inSameDayAs: entry.date) {
                         Text(date.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()))
                     } else {
@@ -371,7 +494,7 @@ private struct MonitorView: View {
                     }
                 }
             } else {
-                Text("离线")
+                Text(entry.refreshNote ?? "离线")
             }
         }
         .font(.system(size: small ? 10 : 11, weight: .medium))
@@ -379,106 +502,108 @@ private struct MonitorView: View {
         .layoutPriority(1)
     }
 
-    private func dot(_ stats: WidgetStats) -> some View {
-        Circle().fill(stats.tint)
-            .frame(width: 8, height: 8)
-            .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 0.75))
-            .background(Circle().fill(stats.tint.opacity(0.14)).padding(-3))
-            .widgetAccentable()
+    private func integer(_ value: Double?) -> String {
+        value.map { $0.formatted(.number.precision(.fractionLength(0))) } ?? "—"
+    }
+
+    private func amount(_ value: Double?, precise: Bool = false) -> String {
+        guard !hideAmounts else { return "••••" }
+        guard let value else { return "—" }
+        let digits = precise || value < 1_000 ? 2 : 0
+        return "$" + value.formatted(.number.precision(.fractionLength(digits)))
     }
 
     private func headline(_ stats: WidgetStats, size: CGFloat) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(compact(stats.users))
-                .font(.system(size: size, weight: .bold, design: .rounded)).tracking(-0.9)
             Text(stats.online < stats.total && stats.id == nil ? "在线并发" : "并发")
                 .font(.system(size: small || medium ? 11 : 13, weight: .medium))
                 .foregroundStyle(.secondary)
+            Text(integer(stats.users))
+                .font(.system(size: size, weight: .bold, design: .rounded)).tracking(-0.6)
         }
     }
 
-    private func capacity(_ stats: WidgetStats) -> some View {
-        HStack(spacing: 4) {
+    private func capacity(_ stats: WidgetStats, size: CGFloat = 12) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("可用").foregroundStyle(.secondary)
-            Text("\(compact(stats.available)) / \(compact(stats.need))").bold()
+            Text("\(integer(stats.available))/\(integer(stats.need))").bold()
                 .foregroundStyle(stats.lowCapacity ? Color.red : Color.primary)
         }
-        .font(.system(size: medium ? 11 : 13))
+        .font(.system(size: size))
         .monospacedDigit()
     }
 
-    private func overview(_ stats: WidgetStats) -> some View {
-        VStack(alignment: .leading, spacing: medium ? 3 : 7) {
-            if medium {
-                HStack(spacing: 6) {
-                    Text("全站").font(.system(size: 13, weight: .bold))
-                    headline(stats, size: 20)
-                    Spacer(minLength: 0)
-                    if hideAmounts {
-                        Text("\(stats.online)/\(stats.total) 在线").foregroundStyle(.secondary)
-                    } else {
-                        Text(amount(stats)).bold().monospacedDigit()
-                    }
-                    timestamp(stats)
-                    RefreshControl()
-                }.font(.system(size: 11))
-            } else {
-                heading(stats)
-                HStack(alignment: .firstTextBaseline) {
-                    headline(stats, size: 39)
-                    Spacer(minLength: 0)
-                    capacity(stats)
-                }
+    private func pair(_ label: String, _ value: String, size: CGFloat = 11, color: Color = .primary) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(label).font(.system(size: size - 1, weight: .medium)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: size, weight: .bold)).foregroundStyle(color)
+        }.monospacedDigit().accessibilityElement(children: .combine)
+    }
+
+    private func usage(_ label: String, _ value: Double?, size: CGFloat) -> some View {
+        let n = value ?? 0
+        let tint: Color = n >= 90 ? .red : n >= 80 ? .orange : .green
+        return HStack(spacing: 3) {
+            ZStack {
+                Circle().stroke(Color.secondary.opacity(0.20), lineWidth: 2)
+                Circle().trim(from: 0, to: CGFloat(n / 100))
+                    .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
             }
-            Divider()
-            siteRows()
-            if !medium {
-                Divider()
-                HStack {
-                    metric("今日消费", amount(stats))
-                    metric("今日 Token", compact(stats.tokens))
-                    metric("RPM", compact(stats.rpm))
-                }
-            }
+            .frame(width: size - 2, height: size - 2)
+            .widgetAccentable()
+            pair(label, value == nil ? "—" : integer(value) + "%", size: size)
+        }.accessibilityElement(children: .combine)
+    }
+
+    private func service(_ stats: WidgetStats, size: CGFloat) -> some View {
+        let sla = stats.sla.map { $0.formatted(.number.precision(.fractionLength(0...2))) + "%" } ?? "—"
+        let tone: Color = (stats.sla ?? 100) < 95 ? .orange : .primary
+        return HStack(spacing: 4) {
+            pair("SLA", sla, size: size, color: tone)
+            Spacer(minLength: 0)
+            pair("TTFT", WidgetPresentation.latency(stats.ttft), size: size).layoutPriority(1)
         }
     }
 
-    private func siteRows() -> some View {
-        VStack(spacing: medium ? 1 : 5) {
-            ForEach(entry.rows, id: \.id) { site in
-                HStack(spacing: medium ? 6 : 10) {
-                    HStack(spacing: 6) {
-                        dot(site)
-                        Text(showsBackground ? site.name ?? "—" : "站点")
-                            .font(.system(size: medium ? 12 : 15, weight: .bold))
-                    }.frame(width: medium ? 56 : 72, alignment: .leading)
-                    Sparkline(stats: site)
-                        .frame(maxWidth: .infinity, maxHeight: medium ? 28 : 56)
-                    if medium {
-                        Text(compact(site.users)).font(.system(size: 15, weight: .bold))
-                            .frame(width: 48, alignment: .trailing)
-                        capacity(site).frame(width: 80, alignment: .trailing)
-                    } else {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text(compact(site.users)).font(.system(size: wide ? 25 : 21, weight: .bold))
-                            capacity(site)
-                        }.frame(width: 82, alignment: .trailing)
-                    }
-                }
-                .frame(maxHeight: .infinity)
-                .accessibilityElement(children: .combine)
-            }
+    private func resources(_ stats: WidgetStats, size: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            usage("CPU", stats.cpu, size: size)
+            Spacer(minLength: 0)
+            usage("RAM", stats.ram, size: size)
         }
     }
 
-    private func amount(_ stats: WidgetStats) -> String {
-        if hideAmounts { return "••••" }
-        guard let value = stats.today else { return "—" }
-        return "$" + value.formatted(.number.precision(.fractionLength(2)))
+    private func rates(_ stats: WidgetStats, size: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            pair("RPM", compact(stats.rpm), size: size)
+            Spacer(minLength: 0)
+            pair("TPM", compact(stats.tpm), size: size)
+        }
+    }
+
+    private func metrics(_ stats: WidgetStats, size: CGFloat, gap: CGFloat) -> some View {
+        VStack(spacing: gap) {
+            rates(stats, size: size)
+            resources(stats, size: size)
+            service(stats, size: size)
+        }
+    }
+
+    private func spending(_ stats: WidgetStats, size: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            if !hideAmounts {
+                pair("今日", amount(stats.today), size: size)
+                Spacer(minLength: 0)
+                pair("累计", amount(stats.lifetime), size: size)
+                Spacer(minLength: 0)
+            }
+            pair("Token", compact(stats.tokens), size: size)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func metric(_ label: String, _ value: String, size: CGFloat = 17) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             Text(entry.stale ? label.replacingOccurrences(of: "今日", with: "当日") : label)
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             Text(value).font(.system(size: size, weight: .bold, design: .rounded))
@@ -487,31 +612,380 @@ private struct MonitorView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func detail(_ stats: WidgetStats) -> some View {
-        VStack(alignment: .leading, spacing: medium ? 3 : 9) {
-            heading(stats)
-            HStack(alignment: .firstTextBaseline) {
-                headline(stats, size: medium ? 28 : 43)
-                Spacer(minLength: 3)
-                if !medium { Text("\(stats.minutes) 分钟趋势").font(.caption).foregroundStyle(.secondary) }
-                else if !hideAmounts { Text(amount(stats)).font(.caption.bold()).monospacedDigit() }
-                capacity(stats)
+    private func footer(_ stats: WidgetStats) -> some View {
+        HStack(spacing: 5) {
+            if hideAmounts {
+                metric("RPM", compact(stats.rpm))
+                metric("TPM", compact(stats.tpm))
+            } else {
+                metric("今日消费", amount(stats.today, precise: true), size: wide ? 17 : 15)
+                metric("累计消费", amount(stats.lifetime, precise: true), size: wide ? 17 : 15)
             }
-            Sparkline(stats: stats, expanded: !medium)
-            if !medium {
+            metric("今日 Token", compact(stats.tokens))
+        }
+    }
+
+    private func compactMoney(_ value: Double?) -> String {
+        guard !entry.stale, !hideAmounts, let value else { return "—" }
+        return value < 1_000 ? amount(value, precise: true) : "$" + compact(value)
+    }
+
+    private func compactCard(_ stats: WidgetStats) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 3) {
+                badge(stats)
+                Spacer(minLength: 0)
+                if let message = entry.refreshNote {
+                    Text(message).font(.system(size: 9)).foregroundStyle(.secondary)
+                } else { timestamp(stats) }
+                RefreshControl(wholeCard: true, showTitle: false, roomier: true, targetID: entry.stats?.id)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                headline(stats, size: 16)
+                Spacer(minLength: 0)
+                capacity(stats, size: 10)
+            }
+            Sparkline(stats: stats).frame(minHeight: 19, maxHeight: .infinity)
+            rates(stats, size: 10)
+            if stats.id != nil {
+                resources(stats, size: 10)
+                service(stats, size: 10)
+            }
+            HStack(spacing: 3) {
+                if !hideAmounts { pair("今日", compactMoney(stats.today), size: 10) }
+                Spacer(minLength: 0)
+                pair("Token", compact(stats.tokens), size: 10)
+            }
+            if !hideAmounts {
+                pair("累计", compactMoney(stats.lifetime), size: 10)
+            }
+        }
+    }
+
+    // The multi-site summary retains all visible traces.
+    private func miniBoard(_ stats: WidgetStats) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 5) {
+                Text("全站").font(.system(size: 12, weight: .bold))
+                headline(stats, size: 17)
+                Spacer(minLength: 1)
+                Text("\(stats.online)/\(stats.total) 在线").font(.system(size: 10))
+                timestamp(stats)
+                RefreshControl(showTitle: false, roomier: true, targetID: entry.stats?.id)
+            }
+            ForEach(entry.rows, id: \.id) { site in
+                siteLink(site) {
+                    HStack(spacing: 4) {
+                        badge(site).frame(width: 37, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(integer(site.users)).font(.system(size: 13, weight: .bold))
+                            capacity(site, size: 9)
+                        }.frame(width: 56, alignment: .leading)
+                        Sparkline(stats: site)
+                            .frame(minWidth: 40, maxWidth: .infinity, minHeight: 22, maxHeight: .infinity)
+                        metrics(site, size: 9.5, gap: 0).frame(width: 126)
+                    }
+                    .frame(maxHeight: .infinity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            if hideAmounts {
+                HStack(spacing: 10) {
+                    rates(stats, size: 11)
+                    pair("Token", compact(stats.tokens))
+                }
+            } else {
+                spending(stats, size: 11)
+            }
+        }
+    }
+
+    @ViewBuilder private func largeBoard(_ stats: WidgetStats) -> some View {
+        switch WidgetPresentation.largeLayout(summary: stats, rows: entry.rows) {
+        case .single:
+            // Keep the all-sites intent: only the presentation changes.
+            largeSingle(WidgetPresentation.loneSite(summary: stats, rows: entry.rows) ?? stats)
+        case .double:
+            pairedBoard(stats)
+        case .stacked:
+            overview(stats)
+        }
+    }
+
+    private func largeSingle(_ site: WidgetStats) -> some View {
+        GeometryReader { box in
+            let tight = box.size.height < 285 || box.size.width < 300
+            let gap: CGFloat = tight ? 4 : 6
+            let text: CGFloat = tight ? 12 : 13
+            VStack(spacing: gap) {
+                HStack(spacing: 6) {
+                    badge(site)
+                    Text("\(site.minutes) 分钟趋势").font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    timestamp(site)
+                    RefreshControl(roomier: true, targetID: entry.stats?.id)
+                }
+                siteLink(site) {
+                    VStack(spacing: gap) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            headline(site, size: tight ? 25 : 32)
+                            Spacer(minLength: 0)
+                            capacity(site, size: tight ? 13 : 15)
+                        }
+                        Sparkline(stats: site, expanded: true)
+                            .frame(width: box.size.width, height: box.size.height * 0.40)
+                        HStack(spacing: gap) {
+                            if !hideAmounts {
+                                VStack(alignment: .leading, spacing: gap) {
+                                    pair("RPM", compact(site.rpm), size: text)
+                                    pair("TPM", compact(site.tpm), size: text)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                                Divider()
+                            }
+                            VStack(alignment: .leading, spacing: gap) {
+                                usage("CPU", site.cpu, size: text)
+                                usage("RAM", site.ram, size: text)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Divider()
+                            VStack(alignment: .leading, spacing: gap) {
+                                pair("SLA", site.sla.map { $0.formatted(.number.precision(.fractionLength(0...2))) + "%" } ?? "—",
+                                     size: text, color: (site.sla ?? 100) < 95 ? .orange : .primary)
+                                pair("TTFT", WidgetPresentation.latency(site.ttft), size: text)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        Divider()
+                        footer(site)
+                    }.frame(maxWidth: .infinity)
+                }
+            }
+            .frame(width: box.size.width, height: box.size.height)
+        }
+    }
+
+    private func pairedBoard(_ stats: WidgetStats) -> some View {
+        VStack(spacing: 6) {
+            overviewHeader(stats)
+            GeometryReader { box in
+                let height = max(0, (box.size.height - 6) / 2)
+                VStack(spacing: 6) {
+                    ForEach(entry.rows, id: \.id) { site in
+                        siteLink(site) {
+                            pairedTile(site, height: height)
+                                .frame(width: box.size.width, height: height)
+                                .background(SitePane(tint: site.tint))
+                                .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+            footer(stats)
+        }
+    }
+
+    private func pairedTile(_ site: WidgetStats, height: CGFloat) -> some View {
+        let tight = height < 104
+        let text: CGFloat = tight ? 10 : 11
+        return VStack(spacing: tight ? 2 : 3) {
+            HStack(spacing: 5) {
+                badge(site).frame(maxWidth: 58, alignment: .leading)
+                Text(integer(site.users)).font(.system(size: tight ? 15 : 17, weight: .bold))
+                    .accessibilityLabel("并发 " + integer(site.users))
+                Spacer(minLength: 0)
+                capacity(site, size: text)
+                pair("RPM", compact(site.rpm), size: text)
+                pair("TPM", compact(site.tpm), size: text)
+            }
+            Sparkline(stats: site)
+                .frame(maxWidth: .infinity, minHeight: 22, maxHeight: .infinity)
+            HStack(spacing: 7) {
+                resources(site, size: text)
+                service(site, size: text)
+            }.fixedSize(horizontal: false, vertical: true)
+            if !hideAmounts { spending(site, size: text) }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, tight ? 3 : 5)
+    }
+
+    private func overviewHeader(_ stats: WidgetStats) -> some View {
+        HStack(spacing: wide ? 7 : 4) {
+            headline(stats, size: wide ? 24 : 18)
+                .layoutPriority(1)
+            capacity(stats, size: wide ? 14 : 12)
+            if wide && !hideAmounts {
+                rates(stats, size: 13).frame(maxWidth: 158)
+            }
+            Spacer(minLength: 1)
+            Text("\(stats.online)/\(stats.total)").font(.system(size: 10)).foregroundStyle(.secondary)
+                .accessibilityLabel("在线 \(stats.online) / \(stats.total)")
+            timestamp(stats, condensed: !wide)
+            RefreshControl(showTitle: false, roomier: true, targetID: entry.stats?.id)
+        }
+    }
+
+    private func overview(_ stats: WidgetStats) -> some View {
+        VStack(spacing: 6) {
+            overviewHeader(stats)
+            if wide {
+                HStack(spacing: 7) {
+                    ForEach(entry.rows, id: \.id) { site in
+                        siteLink(site) { nightColumn(site) }
+                    }
+                }
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(entry.rows, id: \.id) { site in
+                        siteLink(site) { siteTile(site) }
+                    }
+                }
+            }
+            footer(stats)
+        }
+    }
+
+    private func siteTile(_ site: WidgetStats) -> some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 7) {
+                VStack(alignment: .leading, spacing: 0) {
+                    badge(site)
+                    Text(integer(site.users)).font(.system(size: wide ? 20 : 16, weight: .bold))
+                    capacity(site, size: wide ? 11 : 10)
+                }.frame(width: wide ? 78 : 65, alignment: .leading)
+                Sparkline(stats: site)
+                    .frame(minWidth: 36, maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+                metrics(site, size: wide ? 12 : 10.5, gap: wide ? 3 : 2)
+                    .frame(width: wide ? 161 : 134)
+            }.frame(maxHeight: .infinity)
+            if !hideAmounts || wide { spending(site, size: wide ? 12 : 10.5) }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, wide ? 4 : 3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SitePane(tint: site.tint))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func nightColumn(_ site: WidgetStats) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            badge(site)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(integer(site.users)).font(.system(size: 22, weight: .bold))
+                Spacer(minLength: 1)
+                capacity(site, size: 11)
+            }
+            Sparkline(stats: site)
+                .frame(minHeight: 24, maxHeight: .infinity)
+            metrics(site, size: 11.5, gap: 3)
+            if !hideAmounts {
                 Divider()
-                HStack {
-                    metric("今日消费", amount(stats))
-                    metric("今日 Token", compact(stats.tokens))
-                    metric("RPM", compact(stats.rpm))
-                    metric("TPM", compact(stats.tpm))
+                HStack(spacing: 4) {
+                    pair("今日", amount(site.today), size: 11)
+                    Spacer(minLength: 0)
+                    pair("累计", amount(site.lifetime), size: 11)
                 }
-                HStack {
-                    metric("CPU", stats.cpu.map { compact($0) + "%" } ?? "—")
-                    metric("内存", stats.ram.map { compact($0) + "%" } ?? "—")
-                    metric("SLA", stats.sla.map { compact($0) + "%" } ?? "—")
-                    metric("TTFT", stats.ttft.map { compact($0) + " ms" } ?? "—")
+            }
+            pair("Token", compact(site.tokens), size: 12)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(SitePane(tint: site.tint))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func splitBoard(_ stats: WidgetStats) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text("全站").font(.system(size: 14, weight: .bold))
+                    Text("\(stats.online)/\(stats.total) 在线").font(.system(size: 10))
+                    Spacer(minLength: 0)
+                    RefreshControl(showTitle: false, roomier: true, targetID: entry.stats?.id)
                 }
+                headline(stats, size: 26)
+                capacity(stats, size: 14)
+                timestamp(stats)
+                Spacer(minLength: 0)
+                Divider()
+                HStack(spacing: 5) {
+                    metric("RPM", compact(stats.rpm), size: 15)
+                    metric("TPM", compact(stats.tpm), size: 15)
+                }
+                Spacer(minLength: 0)
+                if !hideAmounts {
+                    metric("今日消费", amount(stats.today, precise: true), size: 18)
+                    metric("累计消费", amount(stats.lifetime, precise: true), size: 18)
+                }
+                metric("今日 Token", compact(stats.tokens), size: 18)
+            }.frame(width: 128)
+            VStack(spacing: 6) {
+                ForEach(entry.rows, id: \.id) { site in
+                    siteLink(site) { siteTile(site) }
+                }
+            }
+        }
+    }
+
+    // Single source, single headline. Keep the chart wide even when
+    // spending is visible; the device decides the widget height.
+    private func mediumDetail(_ stats: WidgetStats) -> some View {
+        VStack(spacing: hideAmounts ? 5 : 3) {
+            HStack(spacing: 6) {
+                badge(stats).frame(maxWidth: 54, alignment: .leading)
+                headline(stats, size: 20)
+                Spacer(minLength: 0)
+                capacity(stats, size: 12)
+                timestamp(stats)
+                RefreshControl(showTitle: false, roomier: true, targetID: entry.stats?.id)
+            }
+            siteLink(stats) {
+                VStack(spacing: hideAmounts ? 5 : 3) {
+                    Sparkline(stats: stats)
+                        .frame(maxWidth: .infinity, minHeight: hideAmounts ? 42 : 32, maxHeight: .infinity)
+                    HStack(spacing: 8) {
+                        resources(stats, size: 11)
+                        service(stats, size: 11)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Divider()
+                    HStack(spacing: 6) {
+                        pair("RPM", compact(stats.rpm), size: 12)
+                        Spacer(minLength: 0)
+                        pair("TPM", compact(stats.tpm), size: 12)
+                        Spacer(minLength: 0)
+                        pair("Token", compact(stats.tokens), size: 12)
+                    }
+                    if !hideAmounts {
+                        HStack(spacing: 8) {
+                            pair("今日", amount(stats.today, precise: true), size: 12)
+                            Spacer(minLength: 0)
+                            pair("累计", amount(stats.lifetime, precise: true), size: 12)
+                        }.monospacedDigit()
+                    }
+                }.frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder private func detail(_ stats: WidgetStats) -> some View {
+        if medium {
+            mediumDetail(stats)
+        } else {
+            VStack(alignment: .leading, spacing: 9) {
+                heading(stats)
+                HStack(alignment: .firstTextBaseline) {
+                    headline(stats, size: 36)
+                    Spacer(minLength: 3)
+                    Text("\(stats.minutes) 分钟趋势").font(.caption).foregroundStyle(.secondary)
+                    capacity(stats)
+                }
+                Sparkline(stats: stats, expanded: true)
+                    .frame(minHeight: 44, maxHeight: .infinity)
+                if !hideAmounts { rates(stats, size: 14) }
+                resources(stats, size: 14)
+                service(stats, size: 14)
+                Divider()
+                footer(stats)
             }
         }
     }
@@ -523,7 +997,7 @@ struct MonitorWidget: Widget {
             MonitorView(entry: $0)
         }
         .configurationDisplayName("Sub2Monitor · 监控概览")
-        .description("轻点打开应用刷新并发与可用账号。长按编辑，可分别选择站点和隐藏消费金额。")
+        .description("长按选站或关闭消费显示，点刷新图标原地更新。")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
     }

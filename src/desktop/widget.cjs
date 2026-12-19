@@ -163,7 +163,7 @@ function workspace(saved) {
   return {group,entries,ids:unique(saved?.ids),sites:new Map(),snapshot:widgetData('overview'),combined:null};
 }
 
-function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition, folder, showMain, openSettings, requestFrame, dashboardBounds, changed, smoke }) {
+function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition, folder, showMain, openSettings, requestFrame, dashboardBounds, changed, smoke, platform = process.platform }) {
   const file=path.join(folder,'widget-layout.v2.json');
   const html=path.join(dist,'widget.html');
   const url=pathToFileURL(html).href;
@@ -286,6 +286,10 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
     const local=e.win=new BrowserWindow({
       ...geometry(e),title:'Sub2Monitor · 桌面挂件',show:false,
       frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,
+      // showInactive() leaves the window inactive by design. On macOS the
+      // first click would otherwise activate it without operating the button.
+      // The glass sheet, not the rectangular host, owns the corner mask.
+      ...(platform==='darwin' && {acceptFirstMouse:true, roundedCorners:false}),
       alwaysOnTop:e.pos.pinned,skipTaskbar:true,resizable:false,maximizable:false,
       minimizable:false,fullscreenable:false,autoHideMenuBar:true,
       webPreferences:{
@@ -305,7 +309,7 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
     });
     const flushMove=()=>{if(e.win===local&&e.moveTimer)remember(e)};
     // On macOS 'moved' aliases 'move', so use the timer there.
-    if(process.platform==='win32')local.on('moved',flushMove);
+    if(platform==='win32')local.on('moved',flushMove);
     local.on('close',flushMove);
     local.on('closed',()=>{
       if(e.win!==local)return;

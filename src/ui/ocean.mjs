@@ -15,12 +15,16 @@ export function wave(){
 }
 export const mark='<svg class="brandmark" aria-hidden="true" viewBox="0 0 36 21"><defs><linearGradient id="flow" x2=".85" y2=".6"><stop stop-color="#04c1c3"/><stop offset=".54" stop-color="#00ffe0"/><stop offset="1" stop-color="#00b2b5"/></linearGradient></defs><path fill="url(#flow)" d="M0 14C5 19 7 3 14 3Q18 3 20 8L23 14C20 20 17 20 14 13L12 9C9 15 6 22 0 14"/><path fill="#05f4d6" d="M13 13C18 20 21 3 28 3Q32 3 35 8C28 3 26 19 19 18Q15 18 13 13"/></svg>'
 
-export function buildSummary(){
+export function buildSummary(desktop=!!globalThis.window?.sub2){
+ // Desktop uses the compact disclosure in the upper corner instead of
+ // constructing a decorative SVG. The mobile header is unchanged.
+ const minimum=desktop?'/':'最低'
+ const disclosure=desktop?' aria-label="用量与费用" title="展开或收起用量与费用"':''
  return '<div id="primaryStats">'+
  '<div><span id="scope">全站并发</span><div class="number-line"><strong id="users">—</strong></div></div>'+
  '<div><span>RPM</span><div class="number-line"><strong id="allRpm">—</strong></div></div>'+
- '<div><span>可用账号</span><div id="supply" class="number-line"><strong id="allAccounts">—</strong><em>最低 <b id="minimum">—</b></em></div></div></div>'+
- '<div class="tide-row">'+wave()+'<button type="button" id="usage" aria-controls="billing" aria-expanded="false">用量与费用<svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="m4 7 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>'+
+ '<div><span>可用账号</span><div id="supply" class="number-line"><strong id="allAccounts">—</strong><em>'+minimum+' <b id="minimum">—</b></em></div></div></div>'+
+ '<div class="tide-row">'+(desktop?'':wave())+'<button type="button" id="usage" aria-controls="billing" aria-expanded="false"'+disclosure+'>'+(desktop?'':'用量与费用')+'<svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="m4 7 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>'+
  '<div id="billing" hidden>'+[['todayCost','今日消费'],['allCost','累计消费'],['tokenCount','今日 Token'],['allTpm','TPM']].map(([id,label])=>'<div><span>'+label+'</span><b id="'+id+'">—</b></div>').join('')+'</div>'
 }
 export function textValue(selector,value){

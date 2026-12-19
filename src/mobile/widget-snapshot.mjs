@@ -2,6 +2,7 @@
 import {createWidgetFrames} from '../ui/layout.mjs'
 import {widgetOptions} from '../ui/error-options.mjs'
 import {onlineMetrics, readable} from '../ui/stats.mjs'
+import {cachedBill, expireGroupBill} from '../ui/render-cache.mjs'
 import {billingDay} from '../core/group-cost.mjs'
 
 const valid=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isFinite(v)&&v>=0&&v<=max?v:null
@@ -26,14 +27,15 @@ export function trend(values){
   return out
 }
 
-function metrics(s,tokens,costs){
+function metrics(s,tokens,costs,lifetime){
   return {
     rpm:rounded(s.rpm),tpm:rounded(s.tpm),tokens:Number.isSafeInteger(tokens)?valid(tokens):null,
-    today:costs&&!s.cachedBillAt?valid(s.today):null,points:trend(s.points)
+    today:costs&&!s.cachedBillAt?valid(s.today):null,
+    lifetime:costs&&!s.cachedBillAt?valid(lifetime):null,points:trend(s.points)
   }
 }
 
-export function createHomeSnapshot(){
+export function createHomeSnapshot({exactSites=false}={}){
   const frames=createWidgetFrames()
   return function project(list,minutes,costs,now=Date.now()){
     if(!list?.length||![5,15,30,60].includes(minutes)){frames.clear();return null}
@@ -44,9 +46,12 @@ export function createHomeSnapshot(){
         (site.authMode==='admin'&&site.authenticated===false&&!site.remember))continue
       let frame=readable(f)&&fresh(f.at,now)?f:null
       if(frame){
+        frame=expireGroupBill(frame,now)
+        // Use the already adjusted dashboard amounts; never apply the group factor twice.
+        if(cachedBill(frame)||valid(frame.total)==null)frame={...frame,total:null}
         const stamp=frame.statsAt??frame.at
         if(!fresh(stamp,now)||billingDay(stamp)!==billingDay(now))
-          frame={...frame,tokens:null,today:null}
+          frame={...frame,tokens:null,today:null,total:null}
       }
       entries.push({site,frame,history:frame?item.history:[]})
     }
@@ -54,15 +59,35 @@ export function createHomeSnapshot(){
     if(!online.length){frames.clear();return null}
     const allowMoney=costs===true
     const {snapshot,sites}=frames(entries,entries,minutes,allowMoney,false)
+    // A real manual sample and an automatic poll can share the same time
+    // bucket. Keep both timestamps on iOS; multi-site totals still require
+    // complete buckets, never a partial or synthetic sum.
+    if(exactSites){
+      for(const [i,entry] of entries.entries()){
+        const {frame,history}=entry
+        if(!Number.isSafeInteger(frame?.users)||frame.users<0)continue
+        const points=[]
+        let last=0
+        for(const {t,v} of history??[]){
+          if(!Number.isSafeInteger(t)||t<=last||t<frame.at-minutes*60000||t>=frame.at||
+             !Number.isSafeInteger(v)||v<0)continue
+          points.push(v)
+          last=t
+        }
+        points.push(frame.users)
+        sites[i].points=points
+        if(online.length===1)snapshot.points=points
+      }
+    }
     const options=widgetOptions()
     // Aggregate across the full enabled set even when the native picker has hit its limit.
     const details=sites.slice(0,64).map((s,i)=>{
       const f=entries[i].frame
       return {
-        ...s,...options,...metrics(s,f?.tokens,allowMoney),
+        ...s,...options,...metrics(s,f?.tokens,allowMoney,f?.total),
         cpu:valid(f?.cpu,100),ram:valid(f?.ram,100),sla:valid(f?.sla,100),ttft:rounded(f?.ttft)
       }
     })
-    return {...snapshot,...options,...metrics(snapshot,sum('tokens'),allowMoney),sites:details}
+    return {...snapshot,...options,...metrics(snapshot,sum('tokens'),allowMoney,sum('total')),sites:details}
   }
 }

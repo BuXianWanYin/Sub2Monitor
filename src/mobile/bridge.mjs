@@ -1,5 +1,5 @@
 import {readBudget,requestFailure} from '../core/transport-budget.mjs'
-import {groupSummaryPath,ruleFields} from '../core/group-cost.mjs'
+import {groupSummaryPath,groupListPath,ruleFields} from '../core/group-cost.mjs'
 import {validErrorRoute} from '../core/codes.mjs'
 import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage'
@@ -10,7 +10,7 @@ const overview = '/api/v1/admin/ops/dashboard/overview'
 const allowedPaths = new Set([
   '/api/v1/admin/ops/user-concurrency',
   '/api/v1/admin/ops/account-availability',
-  overview,groupSummaryPath,
+  overview,groupSummaryPath,groupListPath,
   '/api/v1/admin/dashboard/stats',
 ])
 const identity = '/api/v1/auth/me'
@@ -165,7 +165,7 @@ async function send(url, payload, isLogin) {
       const isAlertList = validErrorRoute(target.pathname+target.search) && target.href===target.origin+target.pathname+target.search
       const isIdentity = target.href === target.origin + identity && isRecord(payload)
       if (!isAlertList && !isIdentity && (!allowedPaths.has(target.pathname) ||
-          (target.pathname !== overview && target.search) ||
+          (target.pathname !== overview && target.href !== target.origin + target.pathname) ||
           [...target.searchParams.keys()].some(k => !['time_range', 'start_time', 'end_time'].includes(k))))
         throw new Error()
       Object.assign(options.headers, readHeaders(payload))

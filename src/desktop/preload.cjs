@@ -2,7 +2,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-const ops = new Set(['widget', 'copyAlert', 'notice', 'update', 'release', 'list', 'poll', 'supplements', 'alerts', 'setCostRule', 'test', 'save', 'remove', 'toggle', 'move', 'login', 'verify2fa', 'cancelLogin', 'logout', 'window']);
+const ops = new Set(['widget', 'copyAlert', 'notice', 'update', 'release', 'list', 'poll', 'supplements', 'alerts', 'groups', 'setCostRule', 'test', 'save', 'remove', 'toggle', 'move', 'login', 'verify2fa', 'cancelLogin', 'logout', 'window']);
 contextBridge.exposeInMainWorld('sub2', {
   platform: process.platform, comparing: process.argv.includes('--compare-local'),
   demo: process.argv.includes('--sub2-demo'),
@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('sub2', {
   async invoke(op, payload = {}) {
     if (!ops.has(op)) throw new Error('操作不可用。');
     // Decode error text here so errors never acquire raw request data/stack traces.
+    if (op === 'groups') payload = { id: payload?.id };
     if (op === 'copyAlert') payload = { ref: payload?.ref, demo: payload?.demo };
     if (op === 'supplements') payload={id:payload?.id,supplementId:payload?.supplementId};
     if (op === 'alerts') payload = { id: payload?.id, selectedCodes: Array.isArray(payload?.selectedCodes)?payload.selectedCodes.slice(0,12):undefined };

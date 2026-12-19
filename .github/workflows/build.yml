@@ -2,6 +2,7 @@ name: Build local clients
 on:
   push:
     branches: ['build/mobile-1.3.14']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       target:
@@ -62,7 +63,7 @@ jobs:
           app="$mount/Sub2Monitor.app"
           exe="$app/Contents/MacOS/Sub2Monitor"
           test -x "$exe"
-          lipo -verify_arch "$(uname -m)" "$exe"
+          lipo "$exe" -verify_arch "$(uname -m)"
           codesign --verify --deep --strict "$app"
           mkdir -p artifacts
           for mode in clean demo; do
@@ -91,8 +92,8 @@ jobs:
 
   ios:
     if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'ios'
-    name: iOS simulator smoke test and unsigned device IPA (${{ inputs.ios_runner == 'macos-15' && 'macos-15' || 'macos-26' }})
-    runs-on: ${{ inputs.ios_runner == 'macos-15' && 'macos-15' || 'macos-26' }}
+    name: iPhone and iPad smoke test and unsigned device IPA
+    runs-on: ${{ github.ref_type == 'tag' && 'macos-15' || inputs.ios_runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Check Apple Silicon and Xcode 26
@@ -100,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ $(uname -m) == arm64 ]] || { echo "::error::Expected arm64"; exit 1; }
-          if [[ "${{ inputs.ios_runner == 'macos-15' }}" == true ]]; then
+          if [[ "${{ github.ref_type == 'tag' || inputs.ios_runner == 'macos-15' }}" == true ]]; then
             app=$(for path in /Applications/Xcode_26*.app; do
               [[ $path =~ /Xcode_26(\.[0-9]+){0,2}\.app$ && -x "$path/Contents/Developer/usr/bin/xcodebuild" ]] || continue
               echo "$path"
@@ -123,7 +124,7 @@ jobs:
       - run: npm test
       - run: npm run sync
       - run: npm run check:mobile
-      - name: Smoke test on an iPhone simulator
+      - name: Smoke test on iPhone and iPad simulators
         env:
           BITRISE_DEPLOY_DIR: ${{ runner.temp }}/ios-smoke
         run: bash ci/bitrise-ios.sh
@@ -135,6 +136,7 @@ jobs:
           if-no-files-found: ignore
           path: |
             ${{ runner.temp }}/ios-smoke/iOS-start.png
+            ${{ runner.temp }}/ios-smoke/iPadOS-start.png
             ${{ runner.temp }}/ios-smoke/ios-smoke.txt
           retention-days: 7
       - name: Build and verify the unsigned iPhone IPA
@@ -211,7 +213,7 @@ jobs:
           retention-days: 7
 
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.target == 'win'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.target == 'win')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -225,9 +227,63 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:win
+      - name: Check the portable dashboard and widgets
+        shell: pwsh
+        run: |
+          $exe = Get-Item release/*-win-x64.exe
+          $result = Start-Process -FilePath $exe.FullName -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw 'Portable smoke failed' }
+          $report = Get-Content release/artifacts/desktop-smoke.json -Raw | ConvertFrom-Json
+          if (!$report.ok -or !$report.isolated -or $report.platform -ne 'win32') { throw 'Bad portable result' }
       - uses: actions/upload-artifact@v4
         with:
           name: Sub2Monitor-win
           if-no-files-found: error
           path: release/*.exe
           retention-days: 7
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [mac, ios, android, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: Sub2Monitor-*
+      - name: Stage only verified distribution files
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version package.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
+          mkdir packages
+          base="Sub2Monitor-$version"
+          for arch in arm64 x64; do
+            (cd "artifacts/Sub2Monitor-mac-$arch/release" && sha256sum -c SHA256SUMS)
+            cp "artifacts/Sub2Monitor-mac-$arch/release/$base-mac-$arch.dmg" packages/
+          done
+          (cd artifacts/Sub2Monitor-android && sha256sum -c SHA256SUMS)
+          cp artifacts/Sub2Monitor-android/app-debug.apk "packages/$base-android-debug.apk"
+          (cd artifacts/Sub2Monitor-ios-arm64-unsigned && sha256sum -c iOS-SHA256SUMS)
+          cp "artifacts/Sub2Monitor-ios-arm64-unsigned/$base-ios-arm64-unsigned.ipa" packages/
+          cp "artifacts/Sub2Monitor-win/$base-win-x64.exe" packages/
+          cd packages
+          for file in *.dmg *.ipa *.exe *.apk; do
+            test -s "$file"
+            sha256sum "$file" > "$file.sha256"
+          done
+          cat *.sha256 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish a new release without replacing existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag \
+            --title "Sub2Monitor $GITHUB_REF_NAME" --notes-file docs/release-notes.md

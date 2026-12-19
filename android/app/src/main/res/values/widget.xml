@@ -4,17 +4,18 @@
     <string name="widget_name_small">小号 · 即时并发</string>
     <string name="widget_name_large">大号 · 监控看板</string>
     <string name="widget_name_wide">超大 · 横向总览</string>
-    <string name="widget_description">选择全部站点或单站，查看并发趋势与可用账号。每张卡可独立隐藏消费。</string>
+    <string name="widget_description">查看全站或单站趋势，可隐藏消费。</string>
     <string name="widget_configure">设置桌面组件</string>
     <string name="widget_refresh">打开应用并立即刷新</string>
+    <string name="widget_refresh_now">立即刷新桌面组件</string>
     <string name="monitor_channel">桌面组件刷新</string>
     <string name="monitor_title">桌面组件刷新中</string>
     <string name="monitor_message">每 %1$d 秒采样，息屏或省电时降至每分钟一次</string>
     <string name="monitor_stop">停止刷新</string>
     <string name="widget_all">全部站点</string>
     <string name="widget_choose">监控范围</string>
-    <string name="widget_no_sites">打开 Sub2Monitor 同步后，可点组件右上角「···」选择站点。</string>
-    <string name="widget_hide_cost">隐藏今日消费</string>
+    <string name="widget_no_sites">先打开 Sub2Monitor 同步，再点「···」选站。</string>
+    <string name="widget_hide_cost">隐藏消费金额</string>
     <string name="widget_save">保存</string>
     <string name="widget_pending">所选站点待同步</string>
     <string name="widget_offline">离线</string>
@@ -23,7 +24,7 @@
     <string name="widget_summary">总并发 %1$s</string>
     <string name="widget_cost">今日 $%1$s</string>
     <string name="widget_available">可用 %1$s / %2$s</string>
-    <string name="widget_traffic">RPM %1$s　TPM %2$s</string>
+    <string name="widget_traffic">RPM %1$s\u2002\u2002TPM %2$s</string>
     <string name="widget_tokens">今日 Token  %1$s</string>
     <string name="widget_row_desc">%1$s，并发 %2$s，%3$s，%4$s</string>
     <string name="widget_title">全站监控</string>
@@ -59,6 +60,19 @@
         <item name="android:autoSizeMaxTextSize">13sp</item>
     </style>
 
+    <color name="widget_frost_top">#ADFFFFFF</color>
+    <color name="widget_frost_bottom">#53F8F9FF</color>
+    <color name="widget_ring_ok">#00BD82</color>
+    <color name="widget_ring_warn">#F7A907</color>
+    <color name="widget_ring_hot">#F53C53</color>
+    <style name="WidgetDetail" parent="WidgetTextBase">
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">8sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/widget_ink</item>
+    </style>
     <color name="widget_bg_start">#DFFFFFFF</color>
     <color name="widget_bg_end">#C5EAF0FE</color>
     <color name="widget_ink">#172543</color>

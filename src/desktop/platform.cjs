@@ -5,7 +5,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
 const {allowedCode,safeCounts,validErrorRoute}=require('../core/codes.mjs');
-const {groupSummaryPath,ruleFields}=require('../core/group-cost.mjs');
+const {groupSummaryPath,groupListPath,groupChoices,ruleFields}=require('../core/group-cost.mjs');
 const routes = new Set([
   '/api/v1/admin/ops/user-concurrency',
   '/api/v1/admin/ops/account-availability',
@@ -23,7 +23,7 @@ function target(input) {
   // Only canonical read-only requests are accepted for upstream alerts. In
   // particular, do not accept reordered, duplicate or encoded parameters.
   if (u.protocol === 'https:' && u.port !== '0' && input === u.origin + mePath) return u;
-  if(u.pathname===groupSummaryPath&&input===u.origin+groupSummaryPath&&u.protocol==='https:'&&u.port!=='0')return u;
+  if((u.pathname===groupSummaryPath||u.pathname===groupListPath)&&input===u.origin+u.pathname&&u.protocol==='https:'&&u.port!=='0')return u;
   if (u.pathname === alertPath) {
     if (u.protocol !== 'https:' || u.port === '0' || input !== u.origin + u.pathname + u.search || !validErrorRoute(u.pathname+u.search)) {
       throw new Error('Alert endpoint rejected');
@@ -205,6 +205,11 @@ function alertResult(value) {
 // Never serialize returned raw auth replies, temporary challenges, passwords,
 // addresses used for sign-in, bearer tokens, or credential material via IPC.
 function rendererResult(op, value) {
+  if (op === 'groups') {
+    const options = groupChoices(value, true);
+    if (!options) throw new Error('Invalid group list');
+    return options;
+  }
   if (op === 'alerts') return alertResult(value);
   if (['login', 'verify2fa', 'cancelLogin'].includes(op)) {
     return { requires2FA: value?.requires2FA === true, authenticated: value?.authenticated === true };

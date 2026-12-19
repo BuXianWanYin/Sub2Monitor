@@ -165,7 +165,7 @@ test('Android widget: four resizable providers share explicit per-instance confi
     assert.match(xml,/android:updatePeriodMillis="0"/)
     assert.ok(provider.includes(receiver+'.class'))
   }
-  assert.match(settings,/getBoolean\("hide\." \+ id, true\)/)
+  assert.match(settings,/getBoolean\("hide\." \+ id, false\)/)
   assert.match(settings,/putString\("site\." \+ id, keys\.get/)
   assert.match(provider,/WidgetConfigureActivity\.forget\(context, id\)/)
   assert.match(provider,/Math\.min\(3, s\.sites\.size\(\)\)/)

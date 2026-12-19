@@ -1,0 +1,14 @@
+#modal [data-remove-hidden],#widgetGrant [hidden]{display:none!important}
+#modal #removePrompt{padding:18px}
+#widgetGrant #accessTarget{font-size:12px;color:#65718a;overflow-wrap:anywhere}
+#widgetGrant #accessNote{font-size:12px;line-height:1.6}
+#widgetGrant .row{gap:6px;flex-wrap:wrap}
+#widgetGrant .big{min-height:40px;padding:0 12px}
+#modal .mw-pane [data-act=mw-access]{width:100%;justify-content:space-between}
+#modal .mw-pane [data-act=mw-access]::after{content:"›";font-size:17px;margin-left:auto}
+#modal .mw-pane [data-act=mw-access] svg{margin-right:2px}
+#modal .mw-pane [data-act=mw-access]{justify-content:flex-start}
+#modal .mw-pane .more-info{border-top:1px solid #8d9cb125;padding-top:5px}
+#app #billStamp{white-space:nowrap}
+#modal .panel[aria-busy=true] .actions button{opacity:.6;pointer-events:none}
+@media(max-width:390px){#app #stamp{font-size:10px}#app #billStamp{font-size:11px}}

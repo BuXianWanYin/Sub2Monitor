@@ -2,7 +2,7 @@
    scrollbars, no space is subtracted. Content width is stable in both cases. */
 #app.prismatic #cards:is(.board-prism,.board-prism-compact){
  scrollbar-width:auto;scrollbar-color:auto;
- --spare:calc(7px - var(--cards-gutter,0px));
+ --spare:calc(var(--shell-inset,7px) - var(--cards-gutter,0px));
  padding-right:max(0px,var(--spare));margin-right:min(0px,var(--spare))
 }
 #app.prismatic.right-pane #cards:is(.board-prism,.board-prism-compact){

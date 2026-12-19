@@ -7,6 +7,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.util.TypedValue;
@@ -20,6 +22,7 @@ import java.util.Locale;
 /** Renders in-process snapshots only. No polling or account data in the provider. */
 public class MonitorWidgetProvider extends AppWidgetProvider {
     static final String REFRESH = "app.sub2monitor.mobile.WIDGET_REFRESH";
+    static final String IN_PLACE = "app.sub2monitor.mobile.WIDGET_IN_PLACE";
     private static final String NEXT = "app.sub2monitor.mobile.WIDGET_NEXT_CODES";
     private static final int[] CELLS = {R.id.error_cell_0, R.id.error_cell_1,
             R.id.error_cell_2, R.id.error_cell_3};
@@ -27,12 +30,34 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
     private static final int[] VALUES = {R.id.widget_429, R.id.widget_529, R.id.error_value_2, R.id.error_value_3};
     private static final SparseIntArray pages = new SparseIntArray();
     private static WidgetSnapshot latest;
+    private static final Handler expiry = new Handler(Looper.getMainLooper());
+    private static Runnable clearExpired;
     private static final Class<?>[] PROVIDERS = {SmallMonitorWidgetProvider.class,
             MonitorWidgetProvider.class, LargeMonitorWidgetProvider.class, WideMonitorWidgetProvider.class};
 
     static synchronized void publish(Context context, WidgetSnapshot snapshot) {
         if (snapshot == null || !snapshot.sameOrder(latest)) pages.clear();
         latest = snapshot;
+        // The launcher retains RemoteViews even when the sampler is idle.
+        // A single non-waking timeout removes the last stale frame while this
+        // process is alive. It never starts network work or opens the app.
+        if (clearExpired != null) expiry.removeCallbacks(clearExpired);
+        clearExpired = null;
+        if (snapshot != null) {
+            long now = System.currentTimeMillis();
+            if (WidgetSnapshot.isFresh(now, snapshot.at)) {
+                Context app = context.getApplicationContext();
+                clearExpired = () -> {
+                    synchronized (MonitorWidgetProvider.class) {
+                        if (snapshot == latest) rebind(app);
+                    }
+                };
+                expiry.postDelayed(clearExpired, WidgetSnapshot.MAX_AGE_MS - (now - snapshot.at));
+            } else {
+                latest = null;
+                pages.clear();
+            }
+        }
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         if (manager == null) return;
         for (Class<?> provider : PROVIDERS)
@@ -40,6 +65,10 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
     }
 
     @Override public void onReceive(Context context, Intent intent) {
+        if (IN_PLACE.equals(intent.getAction())) {
+            if (!MonitorWidgetPlugin.refreshInPlace()) rebind(context);
+            return;
+        }
         if (!NEXT.equals(intent.getAction())) {
             super.onReceive(context, intent);
             return;
@@ -51,6 +80,13 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
             pages.put(id, pages.get(id) + 1);
             update(context, manager, new int[]{id});
         }
+    }
+
+    static synchronized void rebind(Context context) {
+        // A launcher may retain an old PendingIntent after process death.
+        // Rebuild from memory only; never launch a service from a broadcast.
+        try { publish(context, current()); }
+        catch (RuntimeException ignored) { /* Retry at the next authorized publish. */ }
     }
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -162,9 +198,59 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
                 ? WidgetChart.draw(sample.points, color, width, height) : null);
     }
 
+    private static String cash(double value) {
+        return value < 0 ? "" : String.format(Locale.US, "$%,.2f", value);
+    }
+
+    private static String percent(double value, boolean decimal) {
+        if (value < 0) return "—";
+        return String.format(Locale.US, decimal ? "%.2f%%" : "%.0f%%", value);
+    }
+
+    private static String latency(long ms) {
+        if (ms < 0) return "—";
+        if (ms < 1000) return ms + "ms";
+        if (ms >= 1000000) return "999+s";
+        return new java.text.DecimalFormat(ms >= 100000 ? "0.#" : "0.##",
+                java.text.DecimalFormatSymbols.getInstance(Locale.US)).format(ms / 1000.0) + "s";
+    }
+
+    private static void text(RemoteViews v, int field, String value) {
+        v.setTextViewText(field, value);
+        show(v, field, !value.isEmpty());
+    }
+
+    private static void ring(Context c, RemoteViews v, int field, double value) {
+        int ink = c.getColor(value >= 90 ? R.color.widget_ring_hot
+                : value >= 80 ? R.color.widget_ring_warn : R.color.widget_ring_ok);
+        v.setImageViewBitmap(field, WidgetChart.ring(value, ink));
+    }
+
+    private static String stats(Context c, RemoteViews v, WidgetSnapshot sample, boolean single) {
+        double cpu = sample.cpu, ram = sample.ram, sla = sample.sla;
+        String cpuText = "CPU " + percent(cpu, false), ramText = "RAM " + percent(ram, false);
+        String slaText = "SLA " + percent(sla, true);
+        String ttft = "TTFT " + latency(sample.ttft);
+        ring(c, v, single ? R.id.single_cpu_ring : R.id.row_cpu_ring, cpu);
+        ring(c, v, single ? R.id.single_ram_ring : R.id.row_ram_ring, ram);
+        v.setTextViewText(single ? R.id.single_cpu : R.id.row_cpu, cpuText);
+        v.setTextViewText(single ? R.id.single_ram : R.id.row_ram, ramText);
+        int slaId = single ? R.id.single_sla : R.id.row_sla;
+        v.setTextViewText(slaId, slaText);
+        v.setTextColor(slaId, c.getColor(sla < 0 || sla >= 95 ? R.color.widget_ink
+                : sla < 90 ? R.color.widget_danger : R.color.widget_warn));
+        v.setTextViewText(single ? R.id.single_ttft : R.id.row_ttft, ttft);
+        return "，" + cpuText + "，" + ramText + "，" + slaText + "，" + ttft;
+    }
+
+    private static String flow(Context c, WidgetSnapshot sample) {
+        return c.getString(R.string.widget_traffic, throughput(sample.rpm), throughput(sample.tpm));
+    }
+
     private static RemoteViews row(Context context, WidgetSnapshot.Site site, int index,
-                                   int width, int height, long now) {
-        RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.widget_site_row);
+                                   int width, int height, long now, boolean wide, boolean hidden, boolean columns) {
+        RemoteViews row = new RemoteViews(context.getPackageName(),
+                columns ? R.layout.widget_site_column : R.layout.widget_site_row);
         WidgetSnapshot s = site.fresh(now);
         int color = accent(context, s, index);
         String users = s == null ? context.getString(R.string.widget_offline) : WidgetSnapshot.compact(s.users);
@@ -175,13 +261,34 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         row.setTextViewText(R.id.row_capacity, available);
         row.setTextColor(R.id.row_capacity, context.getColor(s != null && s.shortage()
                 ? R.color.widget_danger : R.color.widget_dim));
-        size(row, R.id.row_name, height >= 40 ? 16 : 12);
+        boolean details = s != null && (columns || height >= 44 && width >= 222);
+        boolean finance = s != null && (columns || wide && height >= 56 && width >= 368);
+        boolean rate = details && (height >= 53 || height >= 45 && width >= 250);
+        boolean amounts = !columns && !finance && s != null && !hidden && width >= 250 &&
+                height >= 69 && (s.today >= 0 || s.lifetime >= 0);
+        size(row, R.id.row_name, height >= 60 ? 15 : details && height < 53 ? 10 : 11);
         show(row, R.id.row_capacity, height >= 34 && s != null);
         String stamp = s == null ? "" : new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(s.at));
-        row.setContentDescription(R.id.row_root, context.getString(R.string.widget_row_desc,
-                site.name, users, available, stamp));
-        chart(row, R.id.row_graph, s, color, width * 52 / 100, Math.min(68, height - 4));
-        // Keep the numeric column aligned even without a sparkline.
+        String description = context.getString(R.string.widget_row_desc, site.name, users, available, stamp);
+        show(row, R.id.row_stats, details);
+        if (details) description += stats(context, row, s, false);
+        text(row, R.id.row_rate, rate ? flow(context, s) : "");
+        if (rate) description += "，" + flow(context, s);
+        show(row, R.id.row_finance, finance);
+        if (!columns) show(row, R.id.row_amounts, amounts);
+        if (finance || amounts) {
+            String today = money(context, s, hidden);
+            String lifetime = hidden || s.lifetime < 0 ? "" : "累计 " + cash(s.lifetime);
+            String tokens = s.tokens < 0 ? "" : "Token " + throughput(s.tokens);
+            text(row, amounts ? R.id.row_today_compact : R.id.row_today, today);
+            text(row, amounts ? R.id.row_lifetime_compact : R.id.row_lifetime, lifetime);
+            if (finance) text(row, R.id.row_tokens, tokens);
+            description += " " + today + " " + lifetime + (finance ? " " + tokens : "");
+        }
+        row.setContentDescription(R.id.row_root, description);
+        chart(row, R.id.row_graph, s, color, columns ? width - 24 : (width - 24) * (finance ? 38 : 56) / 100,
+                columns ? height - 169 : Math.min(90, height - 4 - (rate ? 14 : 0)
+                        - (details ? 19 : 0) - (amounts ? 16 : 0)));
         row.setViewVisibility(R.id.row_graph, s == null || s.points.length == 0
                 ? View.INVISIBLE : View.VISIBLE);
         return row;
@@ -199,10 +306,16 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         PendingIntent launch = PendingIntent.getActivity(context, 112,
                 open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         view.setOnClickPendingIntent(R.id.widget_root, launch);
-        Intent refresh = new Intent(context, MainActivity.class).setAction(REFRESH)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        view.setOnClickPendingIntent(R.id.widget_refresh, PendingIntent.getActivity(context, 113,
-                refresh, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        boolean inPlace = MonitorWidgetPlugin.canRefreshInPlace();
+        int refreshFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent refresh = inPlace
+                ? PendingIntent.getBroadcast(context, 113,
+                    new Intent(context, MonitorWidgetProvider.class).setAction(IN_PLACE), refreshFlags)
+                : PendingIntent.getActivity(context, 113, new Intent(context, MainActivity.class)
+                    .setAction(REFRESH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), refreshFlags);
+        view.setOnClickPendingIntent(R.id.widget_refresh, refresh);
+        view.setContentDescription(R.id.widget_refresh, context.getString(
+                inPlace ? R.string.widget_refresh_now : R.string.widget_refresh));
         Intent edit = new Intent(context, WidgetConfigureActivity.class)
                 .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
@@ -212,16 +325,28 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         String key = WidgetConfigureActivity.site(context, id);
         boolean all = key.isEmpty();
         long now = System.currentTimeMillis();
+        if (root != null && !WidgetSnapshot.isFresh(now, root.at)) root = null;
         WidgetSnapshot.Site site = root == null || all ? null : root.find(key);
         WidgetSnapshot s = all ? root : site == null ? null : site.fresh(now);
-        boolean small = width < 215;
+        boolean small = width < 235;
         boolean large = !small && height >= 200;
         boolean wide = large && width >= 480;
         boolean list = s != null && all && !small && s.sites.size() > 1;
-        boolean hero = s != null && (!list || wide);
-        boolean codes = s != null && !small && height >= (list ? 152 : 134);
-        String cost = money(context, s, WidgetConfigureActivity.hidden(context, id));
-        boolean summary = list && !wide && (large || !cost.isEmpty() || height >= 128);
+        boolean columns = wide && list && height >= 316
+                && (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+        boolean hero = s != null && (!list || wide && !columns);
+        boolean codes = s != null && height >= (small ? 186 : list ? 152 : 134);
+        boolean hidden = WidgetConfigureActivity.hidden(context, id);
+        String cost = money(context, s, hidden);
+        String lifetime = hidden || s == null || s.lifetime < 0 ? "" : "累计 " + cash(s.lifetime);
+        boolean footer = !small && (!wide || columns) && s != null && height >= (list ? 144 : 110);
+        String token = s == null || s.tokens < 0 ? "" : "Token " + throughput(s.tokens);
+        footer &= !token.isEmpty() || !cost.isEmpty() || !lifetime.isEmpty();
+        WidgetSnapshot detail = all && root != null && root.total == 1 && root.sites.size() == 1
+                ? root.sites.get(0).fresh(now) : all ? null : s;
+        boolean single = !small && !list && detail != null && height >= 110;
+        boolean summary = list && (!wide || columns) && (large || !cost.isEmpty() || height >= 128);
 
         boolean logo = width >= 260;
         show(view, R.id.widget_logo, logo);
@@ -234,13 +359,36 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         view.setTextViewText(R.id.widget_empty, context.getString(site != null && s == null
                 ? R.string.widget_offline : R.string.widget_launch));
         show(view, R.id.widget_online, all && !small && s != null);
+        text(view, R.id.widget_small_token, small && width >= 146 ? token : "");
         show(view, R.id.widget_time, !small && s != null);
-        show(view, R.id.widget_small_time, small && s != null);
+        boolean smallStamp = small && s != null && cost.isEmpty() && lifetime.isEmpty() && height >= 136;
+        show(view, R.id.widget_small_time, smallStamp);
         show(view, R.id.widget_summary, summary);
-        show(view, R.id.widget_rows, list);
+        show(view, R.id.widget_rows, list && !columns);
+        show(view, R.id.widget_columns, columns);
+        text(view, R.id.widget_summary_rate, summary && (columns || width >= 310 && footer) ? flow(context, s) : "");
+        show(view, R.id.widget_single_stats, single);
+        if (single) {
+            stats(context, view, detail, true);
+            view.setTextViewText(R.id.widget_single_rate, flow(context, detail));
+        }
+        show(view, R.id.widget_finance, footer);
+        text(view, R.id.widget_footer_today, footer ? cost : "");
+        text(view, R.id.widget_footer_lifetime, footer ? lifetime : "");
+        text(view, R.id.widget_footer_tokens, footer ? token : "");
+        text(view, R.id.widget_lifetime, hero && !footer && height >= 110 ? lifetime : "");
+        if (!hero) {
+            // RemoteViews.reapply does not reset children hidden by a parent.
+            text(view, R.id.widget_small_resources, "");
+            text(view, R.id.widget_small_quality, "");
+            text(view, R.id.widget_tokens, "");
+            text(view, R.id.widget_traffic, "");
+            view.setImageViewBitmap(R.id.widget_graph, null);
+        }
         show(view, R.id.widget_hero, hero);
         show(view, R.id.widget_codes, codes);
         view.removeAllViews(R.id.widget_rows);
+        view.removeAllViews(R.id.widget_columns);
         if (s != null) {
             String time = new SimpleDateFormat("HH:mm:ss",
                     Locale.US).format(new Date(s.at));
@@ -255,23 +403,35 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
             int status = context.getColor(s.shortage() ? R.color.widget_danger : R.color.widget_ink);
             if (summary) {
                 view.setTextViewText(R.id.widget_total, context.getString(R.string.widget_summary, users));
-                size(view, R.id.widget_total, large ? 16 : 11);
-                size(view, R.id.widget_available, large ? 13 : 11);
+                size(view, R.id.widget_total, large ? (width < 400 && footer || width < 300 ? 13 : 16) : 11);
+                size(view, R.id.widget_available, large && width >= 400 ? 13 : 11);
                 size(view, R.id.widget_total_cost, width < 310 ? 10 : 11);
                 view.setTextViewText(R.id.widget_available, available);
                 view.setTextColor(R.id.widget_available, status);
-                view.setViewPadding(R.id.widget_summary, 0, large ? 10 : 0, 0, large ? 10 : 0);
+                view.setViewPadding(R.id.widget_summary, 0, large ? 5 : 0, 0, large ? 5 : 0);
             }
-            int bodyHeight = height - 36 - (codes ? 30 : 0) - (summary ? (large ? 31 : 14) : 0);
+            int bodyHeight = height - 36 - (footer ? 20 : 0) - (codes ? 30 : 0) - (summary ? (large ? 26 : 14) : 0);
             if (hero) {
-                size(view, R.id.widget_users, large ? 32 : height < 130 ? 18 : 26);
+                size(view, R.id.widget_users, small ? 16 : large ? 30 : height < 160 ? 20 : 26);
                 size(view, R.id.widget_capacity, large ? 14 : 11);
                 view.setTextViewText(R.id.widget_users, users);
-                size(view, R.id.widget_cost, large ? 15 : 11);
+                size(view, R.id.widget_cost, large ? 15 : small ? 13 : 11);
                 view.setTextViewText(R.id.widget_capacity, available);
                 view.setTextColor(R.id.widget_capacity, status);
-                boolean traffic = large && (s.rpm >= 0 || s.tpm >= 0);
-                boolean tokens = large && s.tokens >= 0;
+                view.setTextViewText(R.id.widget_label, small ? available : context.getString(R.string.widget_users_label));
+                view.setTextColor(R.id.widget_label, small ? status : context.getColor(R.color.widget_dim));
+                show(view, R.id.widget_capacity, !small);
+                boolean traffic = !single && (large || height >= 118) && (s.rpm >= 0 || s.tpm >= 0);
+                boolean compactStats = !single && !wide && detail != null && height >= 132;
+                boolean compactQuality = compactStats && height >= 148;
+                text(view, R.id.widget_small_resources, compactStats
+                        ? "CPU " + percent(detail.cpu,false) + "　RAM " + percent(detail.ram,false) : "");
+                text(view, R.id.widget_small_quality, compactQuality
+                        ? "SLA " + percent(detail.sla,true) + "　TTFT " + latency(detail.ttft) : "");
+                if (compactQuality) view.setTextColor(R.id.widget_small_quality,
+                        context.getColor(detail.sla < 0 || detail.sla >= 95 ? R.color.widget_ink
+                                : detail.sla < 90 ? R.color.widget_danger : R.color.widget_warn));
+                boolean tokens = !footer && (large || small && width < 146 && height >= 164) && s.tokens >= 0;
                 show(view, R.id.widget_traffic, traffic);
                 show(view, R.id.widget_tokens, tokens);
                 view.setTextViewText(R.id.widget_traffic, context.getString(R.string.widget_traffic,
@@ -279,24 +439,28 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
                 view.setTextViewText(R.id.widget_tokens, context.getString(R.string.widget_tokens,
                         throughput(s.tokens)));
                 show(view, R.id.widget_wait, s.points.length == 0);
-                int chartHeight = bodyHeight - (large ? 55 : 39) - (small ? 13 : 0)
-                        - (cost.isEmpty() ? 0 : 14) - (traffic ? 14 : 0) - (tokens ? 14 : 0);
+                int chartHeight = bodyHeight - (small ? 20 : large ? 55 : 39) - (smallStamp ? 13 : 0)
+                        - (cost.isEmpty() || footer ? 0 : 16) - (traffic ? 14 : 0) - (tokens ? 14 : 0)
+                        - (lifetime.isEmpty() || footer ? 0 : 16)
+                        - (compactStats ? 14 : 0) - (compactQuality ? 14 : 0);
                 WidgetSnapshot seriesColor = all && s.sites.size() == 1 ? s.sites.get(0).sample : s;
                 chart(view, R.id.widget_graph, s, accent(context, seriesColor, 0),
-                        list ? width * 37 / 100 : width - 24, chartHeight);
+                        list ? width / 4 : single ? (width - 30) * 46 / 100 : width - 24, chartHeight);
             }
             if (list) {
                 int count = Math.min(3, s.sites.size());
-                int rowWidth = wide ? width * 60 / 100 : width - 24;
-                int gap = wide ? Math.round(18 * context.getResources().getDisplayMetrics().density) : 0;
+                int rowWidth = columns ? (width - 24) / count : wide ? (width - 24) * 3 / 4 - 10 : width - 24;
+                int gap = wide ? Math.round(10 * context.getResources().getDisplayMetrics().density) : 0;
                 view.setViewPadding(R.id.widget_rows, gap, 0, 0, 0);
                 for (int i = 0; i < count; i++)
-                    view.addView(R.id.widget_rows, row(context, s.sites.get(i), i, rowWidth, bodyHeight / count, now));
+                    view.addView(columns ? R.id.widget_columns : R.id.widget_rows,
+                            row(context, s.sites.get(i), i, rowWidth, columns ? bodyHeight : bodyHeight / count,
+                                    now, wide, hidden, columns));
             }
         }
         // Also clear hidden TextViews, as launchers may reapply into an old hierarchy.
-        show(view, R.id.widget_cost, hero && !cost.isEmpty());
-        show(view, R.id.widget_total_cost, summary && !cost.isEmpty());
+        show(view, R.id.widget_cost, hero && !footer && !cost.isEmpty());
+        show(view, R.id.widget_total_cost, summary && !footer && !cost.isEmpty());
         view.setTextViewText(R.id.widget_cost, hero ? cost : "");
         view.setTextViewText(R.id.widget_total_cost, summary ? cost : "");
 

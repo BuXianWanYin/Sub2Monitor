@@ -13,6 +13,34 @@ enum WidgetPolicy {
     }
 }
 
+// The bridge already supplies unpadded samples. Equal values can be two real
+// measurements. Track readiness, not changes in values or station ordering.
+struct WidgetTrendReadiness {
+    private var summaryReady = false
+    private var readySites = Set<String>()
+
+    mutating func update(_ snapshot: WidgetData?, now: Date = .now) -> Bool {
+        guard let snapshot else {
+            self = WidgetTrendReadiness()
+            return false
+        }
+        func ready(_ stats: WidgetStats) -> Bool {
+            stats.online > 0 && stats.points.count >= 2 &&
+                WidgetPolicy.isFresh(stats.sampledAt, now: now)
+        }
+        let summary = ready(snapshot.summary)
+        var sites = Set<String>()
+        for site in snapshot.sites where ready(site) {
+            if let id = site.id { sites.insert(id) }
+        }
+        // A first snapshot restored from history may already have a line.
+        let appeared = (summary && !summaryReady) || !sites.isSubset(of: readySites)
+        summaryReady = summary
+        readySites = sites
+        return appeared
+    }
+}
+
 #if os(iOS)
 import ActivityKit
 import UIKit

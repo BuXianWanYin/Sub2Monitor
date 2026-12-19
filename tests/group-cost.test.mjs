@@ -28,7 +28,7 @@ test('wrong group, duplicate, unavailable, conflicting snapshot or bad factor =>
  assert.equal(groupAmounts(reply,23),null)
  assert.equal(adjustCosts(frame,{today:2600,total:4000},.22),null)
 })
-test('one authorized group summary per minute; no extra GET for any other site',async()=>{
+test('one authorized group summary per concurrent batch; no extra GET for any other site',async()=>{
  let count=0
  const read=async url=>{assert.equal(url,site.url+groupSummaryPath);count++;return reply}
  const calculate=groupPricing()

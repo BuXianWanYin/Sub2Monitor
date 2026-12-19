@@ -21,7 +21,7 @@ export function widgetOptions(){
 export const codeName=c=>labels[c]||'上游错误'
 export const popupItems=(rows,config=choices)=>rows.filter(x=>typeof x.code==='string'||config.popup.includes(x.code))
 const caption={pair:'常显',list:'告警列表',popup:'弹窗',limits:'颜色'}
-const intro={pair:'按选择顺序显示在卡片和桌面挂件上，可选 1 至 12 项。',list:'可多选。只影响告警列表，不影响弹窗和并发 / 容量。',popup:'只弹出勾选的错误码。不改变告警记录和提醒间隔。',limits:'默认全部灰色。达到所填次数才标红，留空不标红。仅常显码按当前趋势范围统计，不改变弹窗。'}
+const intro={pair:'按选择顺序显示，最多 12 项',list:'仅筛选告警列表，不影响弹窗',popup:'受通知开关和提醒间隔控制',limits:'达到次数时标红，留空保持灰色'}
 export function errorOptions({open,head,modal,host,dismiss,apply},initial='pair'){
  let draft=normalize(choices),tab=initial
  const sections=Object.keys(caption).filter(k=>host||k!=='popup')
@@ -39,9 +39,13 @@ export function errorOptions({open,head,modal,host,dismiss,apply},initial='pair'
   }
   const opts=draft[tab]
   $('#epInner').innerHTML='<div class="ep-grid">'+allowed.map(c=>'<button type="button" data-choice="'+c+'" aria-pressed="'+opts.includes(c)+'"><b>'+c+'</b><span>'+labels[c]+'</span><i>'+(opts.includes(c)?tab==='pair'?opts.indexOf(c)+1:'✓':'')+'</i></button>').join('')+'</div>'+
-  (tab==='pair'?'<div class="ep-row"><span>已选 '+opts.length+' 项</span><button class="ep-link" data-reverse type="button">倒序</button><button class="ep-link" data-all type="button">全选</button><button class="ep-link" data-clear type="button">清空</button></div><p>429、529 使用运维概览；其他码读取筛选总数，约 30 秒更新。无权限或数据不完整时显示 —。</p>':
-   '<div class="ep-row"><span>已选 '+opts.length+' 项</span><button class="ep-link" data-all type="button">全选</button><button class="ep-link" data-clear type="button">清空</button></div>'+
-   (tab==='popup'?'<p>弹窗还受「弹窗通知」总开关和冷却间隔控制。</p>':'<p>每站最近一小时最多读取最新 50 条，明细数量不代表区间总数。</p>'))
+  '<div class="ep-row"><span aria-live="polite">已选 '+opts.length+' 项</span>'+
+  (tab==='pair'?'<button class="ep-link" data-reverse type="button" '+(opts.length<2?'disabled':'')+'>倒序</button>':'')+
+  '<button class="ep-link" data-all type="button" '+(opts.length===allowed.length?'disabled':'')+'>全选</button>'+
+  '<button class="ep-link" data-clear type="button" '+(!opts.length?'disabled':'')+'>清空</button></div>'+
+  (tab==='pair'?'<details class="more-info"><summary>统计范围</summary><p>卡片和挂件跟随趋势范围。429、529 取自运维概览，其他码约 30 秒更新。无权限或数据不全时显示 —。</p></details>':
+   tab==='list'?'<p>每站仅列近一小时最新 50 条。</p>':'')
+
  }
  function keepLimits(){
   if(tab!=='limits')return true
@@ -63,6 +67,7 @@ export function errorOptions({open,head,modal,host,dismiss,apply},initial='pair'
    if(!draft.pair.length){tab='pair';draw();message('请至少选择一个常显码。');return}
    dismiss();apply(normalize(draft));return
   }
+  if(b.dataset.tab===tab)return
   if(b.dataset.tab)tab=b.dataset.tab
   else if(b.dataset.choice){
    const code=+b.dataset.choice
@@ -70,7 +75,9 @@ export function errorOptions({open,head,modal,host,dismiss,apply},initial='pair'
    else draft[tab].push(code)
   }else if(b.hasAttribute('data-all'))draft[tab]=[...allowed]
   else if(b.hasAttribute('data-reverse'))draft.pair.reverse()
+  const expanded=$('#epInner details')?.open
   draw()
+  if(expanded&&$('#epInner details'))$('#epInner details').open=true
   if(b.dataset.choice)$('[data-choice="'+b.dataset.choice+'"]')?.focus({preventScroll:true})
  })
  draw()

@@ -29,7 +29,7 @@ public final class WidgetConfigureActivity extends Activity {
     }
 
     static boolean hidden(Context context, int id) {
-        return prefs(context).getBoolean("hide." + id, true);
+        return id == AppWidgetManager.INVALID_APPWIDGET_ID || prefs(context).getBoolean("hide." + id, false);
     }
 
     static void forget(Context context, int id) {

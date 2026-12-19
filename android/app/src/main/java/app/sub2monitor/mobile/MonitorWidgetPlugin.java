@@ -20,13 +20,13 @@ import org.json.JSONObject;
 public final class MonitorWidgetPlugin extends Plugin {
     // Activity, permission and service callbacks share the main looper. Never keep a bridge
     // alive for a widget. A new process has neither a session nor a pending start.
-    private static WeakReference<MonitorWidgetPlugin> current = new WeakReference<>(null);
+    private static volatile WeakReference<MonitorWidgetPlugin> current = new WeakReference<>(null);
     private static int sequence;
     private int requestId;
     private ActivityResultLauncher<String> permission;
     private PluginCall pending;
     private boolean resumed, grantedOnResume;
-    private WidgetMonitorService service;
+    private volatile WidgetMonitorService service;
     private int interval = 30;
 
     @Override public void load() {
@@ -130,12 +130,33 @@ public final class MonitorWidgetPlugin extends Plugin {
         pending.resolve(status());
         pending = null;
         sendState();
+        MonitorWidgetProvider.rebind(source);
     }
 
     void stopped(WidgetMonitorService source) {
         if (service != source) return;
         service = null;
         sendState();
+        MonitorWidgetProvider.rebind(source);
+    }
+
+    static boolean canRefreshInPlace() {
+        MonitorWidgetPlugin plugin = current.get();
+        WidgetMonitorService source = plugin == null ? null : plugin.service;
+        return source != null && WidgetMonitorService.notificationsEnabled(source);
+    }
+
+    // Only forward the tap to a running, user-enabled session. The WebView's
+    // existing sampler owns authorization, request coalescing and cooldowns.
+    static boolean refreshInPlace() {
+        MonitorWidgetPlugin plugin = current.get();
+        WidgetMonitorService source = plugin == null ? null : plugin.service;
+        if (source == null || !WidgetMonitorService.notificationsEnabled(source)) return false;
+        plugin.execute(() -> {
+            if (current.get() == plugin && plugin.service == source)
+                plugin.notifyListeners("manualRefresh", new JSObject().put("inPlace", true));
+        });
+        return true;
     }
 
     void tick(int seconds) {
@@ -191,6 +212,11 @@ public final class MonitorWidgetPlugin extends Plugin {
         }
         s.points = WidgetSnapshot.series(numbers(data, "points"));
         s.today = WidgetSnapshot.cost(data.opt("today"));
+        s.lifetime = WidgetSnapshot.cost(data.opt("lifetime"));
+        s.cpu = WidgetSnapshot.percentage(data.opt("cpu"));
+        s.ram = WidgetSnapshot.percentage(data.opt("ram"));
+        s.sla = WidgetSnapshot.percentage(data.opt("sla"));
+        s.ttft = WidgetSnapshot.count(data.opt("ttft"));
         s.rpm = WidgetSnapshot.count(data.opt("rpm"));
         s.tpm = WidgetSnapshot.count(data.opt("tpm"));
         s.tokens = WidgetSnapshot.count(data.opt("tokens"));

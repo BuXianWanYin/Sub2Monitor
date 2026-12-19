@@ -80,3 +80,34 @@ test('Picker cap does not truncate totals; cached, partial and old bills are nev
   assert.equal(p.today,null);assert.equal(p.sites[0].today,null);assert.equal(p.sites[1].today,7.11)
  }
 })
+
+test('Lifetime = adjusted cost, independent of site count, privacy-safe on both bridges',async()=>{
+ const list=[station(5,{total:0}),station(6,{total:101.75,rawTotal:127.4,groupTotal:32.9}),station(7,{total:50,at:at-181000})]
+ const frame=project(list,5,true,at)
+ assert.equal(frame.total,3)
+ assert.equal(frame.lifetime,101.75)
+ for(const platform of ['ios','android']){
+  const {send,writes}=native(platform)
+  await send(frame)
+  assert.equal(writes[0].total,3)
+  assert.deepEqual(writes[0].sites.map(x=>x.lifetime),[0,101.75,null])
+  assert.equal(writes[0].lifetime,101.75)
+  assert.equal(writes[0].sites[1].tpm,8888)
+  assert.equal(writes[0].sites[1].cpu,56)
+  assert.equal(writes[0].sites[1].ram,80)
+  assert.equal(writes[0].sites[1].sla,98.32)
+  assert.equal(writes[0].sites[1].ttft,611)
+  assert(!JSON.stringify(writes[0]).includes('rawTotal'))
+  await send(project(list,5,false,at))
+  assert.equal(writes[1].lifetime,null)
+  assert(writes[1].sites.every(s=>s.lifetime===null&&s.today===null))
+ }
+})
+test('Lifetime does not disclose cached bills, stale reports or partial sums',()=>{
+ for(const extra of [{total:null},{total:-1},{statsAt:at-182000},{billingAt:at,issues:['上次账单']},{billingAt:at-125000,groupToday:1}]){
+  const frame=project([station(1,{total:100,...extra}),station(2,{total:200})],5,true,at)
+  assert.equal(frame.lifetime,null)
+  assert.equal(frame.sites[0].lifetime,null)
+  assert.equal(frame.sites[1].lifetime,200)
+ }
+})

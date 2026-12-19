@@ -88,3 +88,68 @@ test('Rejected service or permission returns to off without echoing native error
  await assert.rejects(ctrl.setRunning(true,30),e=>!e.message.includes('private')&&e.message.includes('通知'))
  assert(!ctrl.state.running)
 })
+
+test('Apple widget site links are separate from manual refresh, deferred until visible, discarded on logout',async()=>{
+ const handlers={},opened=[],samples=[]
+ let hidden=true,allowed=true
+ const plugin={async addListener(k,fn){handlers[k]=fn;return {remove(){delete handlers[k]}}},async liveStatus(){return {supported:true,shared:true}}}
+ const ctrl=createWidgetControl({native:{platform:'ios',plugin},tick(){},refresh:()=>samples.push(1),openSite:id=>opened.push(id),hidden:()=>hidden,allowed:()=>allowed,changed(){}})
+ await ctrl.attach()
+ const id='a'.repeat(32), second='b'.repeat(32)
+ for(const bad of ['bad',id.toUpperCase(),id+'?q=1',id+'/edit','https://example.invalid',null])handlers.openSite({id:bad})
+ hidden=false;ctrl.resume()
+ assert.deepEqual(opened,[])
+ hidden=true;handlers.openSite({id});handlers.openSite({id:second})
+ assert.deepEqual(opened,[])
+ hidden=false;ctrl.resume()
+ assert.deepEqual(opened,[second])
+ assert.equal(samples.length,0)
+ handlers.manualRefresh();handlers.openSite({id})
+ await Promise.resolve()
+ assert.equal(samples.length,1)
+ assert.deepEqual(opened,[second,id])
+ hidden=true;handlers.openSite({id:second});allowed=false;ctrl.invalidate()
+ hidden=false;allowed=true;ctrl.resume()
+ assert.deepEqual(opened,[second,id])
+ await ctrl.detach()
+ assert.deepEqual(Object.keys(handlers),[])
+})
+
+test('One-shot iOS inbox: launch before bridge, foreground resume, separate refresh, no repeats',async()=>{
+ const opened=[],listeners={},id='1'.repeat(32)
+ let hidden=false,inbox={action:'site',id}
+ const plugin={
+  async liveStatus(){return {ready:true,supported:true,shared:true}},
+  async addListener(k,handler){listeners[k]=handler;return {remove(){delete listeners[k]}}},
+  async takeWidgetTap(){const result=inbox;inbox=null;return result}
+ }
+ const ctrl=createWidgetControl({native:{platform:'ios',plugin},hidden:()=>hidden,allowed:()=>true,
+  changed(){},tick(){},refresh:()=>opened.push('refresh'),openSite:v=>opened.push(v)})
+ await ctrl.attach()
+ assert.deepEqual(opened,[id])
+ hidden=true;inbox={action:'site',id}
+ await listeners.widgetTap()
+ assert.deepEqual(opened,[id])
+ hidden=false;ctrl.resume();await listeners.widgetTap()
+ assert.deepEqual(opened,[id,id])
+ inbox={action:'refresh'};await listeners.widgetTap();await Promise.resolve()
+ assert.deepEqual(opened,[id,id,'refresh'])
+ await ctrl.detach()
+})
+
+test('Android in-place tap requires an active native foreground clock, not just a background app',async()=>{
+ const {ctrl,events,handlers,env}=setup('android')
+ await ctrl.attach()
+ env.hidden=true
+ handlers.manualRefresh({inPlace:true})
+ await Promise.resolve()
+ assert.deepEqual(events,[])
+ handlers.monitorState({running:true,interval:30})
+ handlers.manualRefresh({inPlace:true})
+ await Promise.resolve()
+ assert.deepEqual(events,['refresh'])
+ env.allowed=false;env.now+=10000
+ handlers.manualRefresh({inPlace:true});await Promise.resolve()
+ assert.deepEqual(events,['refresh'])
+ await ctrl.detach()
+})

@@ -306,3 +306,23 @@ dialog{scrollbar-width:thin;scrollbar-color:#cdd6e8 transparent}
  .mw-control .mw-interval button{color:#cbd6ee}
  .mw-control .mw-interval button[aria-pressed=true]{background:#41638d;color:#fff}
 }
+
+/* Contextual notes: keep the action in view, disclose reference material on demand. */
+#modal .settings-block{margin-top:6px}
+#modal :is(.settings-block,#updateResult,#result,#wpHint):empty{display:none}
+#modal .more-info{min-width:0;color:inherit;font-size:12px}
+#modal .more-info summary{display:flex;align-items:center;gap:6px;cursor:pointer;line-height:1.4;min-height:32px;font-weight:600;list-style:none}
+#modal .more-info summary::-webkit-details-marker{display:none}
+#modal .more-info summary:before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 5px 0 2px}
+#modal .more-info[open] summary:before{transform:rotate(45deg)}
+#modal .more-info p{margin:4px 0 8px;line-height:1.6}
+#modal .more-info p:last-child{margin-bottom:0}
+#modal :is(button,summary):focus-visible{outline:2px solid #4785ff;outline-offset:2px}
+#modal .entry:focus-within{background:rgba(84,132,235,.055)}
+#modal[aria-busy=true] .entry button{pointer-events:none;opacity:.55}
+#modal #errPrefs .ep-link:disabled{opacity:.45;cursor:default}
+@media(pointer:coarse){
+ #modal .more-info summary,#modal .mw-interval button,#modal .notice-options button,#modal #errPrefs .ep-tabs button{min-height:40px}
+ #modal .entry .switch{position:relative}
+ #modal .entry .switch:after{position:absolute;content:"";inset:-9px -2px}
+}

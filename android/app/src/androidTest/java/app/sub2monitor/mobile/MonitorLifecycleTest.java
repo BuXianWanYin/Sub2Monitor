@@ -43,12 +43,15 @@ public class MonitorLifecycleTest {
             expect(a,"document.querySelector('#app')?.dataset.ready==='true'");
             expect(a,"!!window.Capacitor?.Plugins?.Sub2HomeWidget");
             evaluate(a,"window.ticks=[];window.refreshCount=0;window.testWidget=window.Capacitor.Plugins.Sub2HomeWidget;"+
-                "testWidget.addListener('manualRefresh',()=>refreshCount++);"+
+                "testWidget.addListener('manualRefresh',e=>{refreshCount++;if(e.inPlace)window.inPlaceHidden=document.hidden});"+
                 "testWidget.addListener('monitorTick',e=>ticks.push([e.interval,document.hidden]));"+
                 "testWidget.startMonitor({interval:10}).then(v=>window.monitorOn=v.running);true");
             expect(a,"window.monitorOn===true");
             a.moveToState(Lifecycle.State.CREATED);
+            assertTrue(MonitorWidgetPlugin.canRefreshInPlace());
+            context.sendBroadcast(new Intent(context,MonitorWidgetProvider.class).setAction(MonitorWidgetProvider.IN_PLACE));
             SystemClock.sleep(12400);
+            assertEquals(Lifecycle.State.CREATED, a.getState());
             StatusBarNotification found=null;
             for(StatusBarNotification n: manager.getActiveNotifications())if(n.getId()==114) found=n;
             assertNotNull("Visible notification while backgrounded",found);
@@ -57,12 +60,14 @@ public class MonitorLifecycleTest {
             SystemClock.sleep(800);
             for(StatusBarNotification n: manager.getActiveNotifications())assertNotEquals(114,n.getId());
             a.moveToState(Lifecycle.State.RESUMED);
+            assertFalse(MonitorWidgetPlugin.canRefreshInPlace());
+            expect(a,"window.refreshCount===1 && window.inPlaceHidden===true");
             assertEquals("[[10,true]]",evaluate(a,"ticks"));
             evaluate(a,"testWidget.monitorStatus().then(v=>window.monitorOn=v.running);true");
             expect(a,"window.monitorOn===false");
             a.onActivity(activity -> activity.startActivity(new Intent(activity,MainActivity.class)
                     .setAction(MonitorWidgetProvider.REFRESH).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)));
-            expect(a,"window.refreshCount===1");
+            expect(a,"window.refreshCount===2");
         }
     }
 }

@@ -8,13 +8,33 @@ export function dueForBackground(row,interval,now) {
   return now-row.startedAt>=delay-350
 }
 
-export function createWidgetControl({native, tick, refresh, changed, hidden, allowed, now=Date.now}){
+export function createWidgetControl({native, tick, refresh, openSite, changed, hidden, allowed, now=Date.now}){
   if(!native)return null
   const {platform,plugin}=native
   const apple=platform==='ios'
   let state={running:false,interval:30,supported:false,shared:false,ready:false}
   let busy=false,lastRefresh=-Infinity,requested=false,revision=0
   const handles=[]
+  let pendingSite=null,attachment=0
+  const hasInbox=apple&&typeof plugin.takeWidgetTap==='function'
+  async function takeTap(){
+    if(!hasInbox||hidden()||!handles.length)return
+    const token=attachment
+    try{
+      const tap=await plugin.takeWidgetTap()
+      if(token!==attachment||!allowed())return
+      if(tap?.action==='site')openStation(tap)
+      else if(tap?.action==='refresh')request()
+    }catch{}
+  }
+  function openStation(event){
+    const id=event?.id
+    if(!apple||!openSite||typeof id!=='string'||id.length!==32||!/^[a-f0-9]+$/.test(id))return
+    if(!allowed()){pendingSite=null;return}
+    if(hidden()){pendingSite=id;requested=false;return}
+    pendingSite=null
+    openSite(id)
+  }
   function update(raw){
     revision++
     state={running:raw?.running===true,interval:periods.includes(raw?.interval)?raw.interval:30,
@@ -32,9 +52,10 @@ export function createWidgetControl({native, tick, refresh, changed, hidden, all
     }
     return state
   }
-  function request(){
+  function request(inPlace=false){
+    pendingSite=null
     if(!allowed())return false
-    if(hidden()){requested=true;return false}
+    if(hidden()&&(apple||!state.running||inPlace!==true)){requested=true;return false}
     requested=false
     const time=now()
     if(time>=lastRefresh && time-lastRefresh<3000)return false
@@ -45,7 +66,13 @@ export function createWidgetControl({native, tick, refresh, changed, hidden, all
   async function attach(){
     if(handles.length)return
     try{
-      handles.push(await plugin.addListener('manualRefresh',request))
+      if(hasInbox){
+        handles.push(await plugin.addListener('widgetTap',takeTap))
+        await takeTap()
+      }else{
+        handles.push(await plugin.addListener('manualRefresh',event=>request(!apple&&event?.inPlace===true)))
+        if(apple&&openSite)handles.push(await plugin.addListener('openSite',openStation))
+      }
       if(!apple){
         handles.push(await plugin.addListener('monitorState',update))
         handles.push(await plugin.addListener('monitorTick',event=>{
@@ -59,6 +86,8 @@ export function createWidgetControl({native, tick, refresh, changed, hidden, all
     }
   }
   async function detach(){
+    attachment++
+    pendingSite=null;requested=false
     for(const handle of handles.splice(0))try{await handle.remove()}catch{}
   }
   async function setRunning(on,interval){
@@ -86,10 +115,18 @@ export function createWidgetControl({native, tick, refresh, changed, hidden, all
     get state(){return state},
     resume(){
       void inspect()
+      void takeTap()
+      if(pendingSite&&!hidden()){
+        const id=pendingSite
+        pendingSite=null
+        openStation({id})
+        return false
+      }
       return requested&&request()
     },
     invalidate(){
-      requested=false
+      attachment++
+      pendingSite=null;requested=false
       if(!busy&&state.running)void setRunning(false).catch(()=>{})
     }
   }

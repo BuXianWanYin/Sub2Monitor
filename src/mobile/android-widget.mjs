@@ -41,7 +41,7 @@ function counters(sample) {
 const scalar=(v,max=Number.MAX_SAFE_INTEGER)=>Number.isFinite(v)&&v>=0&&v<=max?v:null
 function details(row){
   return {
-    rpm:count(row.rpm),tpm:count(row.tpm),tokens:count(row.tokens),today:scalar(row.today),
+    rpm:count(row.rpm),tpm:count(row.tpm),tokens:count(row.tokens),today:scalar(row.today),lifetime:scalar(row.lifetime),
     points:Array.isArray(row.points)&&row.points.length<=72&&row.points.every(n=>count(n)!=null)?row.points.slice():[]
   }
 }
@@ -79,15 +79,21 @@ export function nativeWidget() {
 }
 
 // Serialize writes: a late response cannot repopulate a widget cleared by logout.
-export async function syncHomeWidget(snapshot) {
+export async function syncHomeWidget(snapshot,receipt=null) {
   if (!Capacitor.isNativePlatform() || !['android','ios'].includes(Capacitor.getPlatform())) return false
   const payload = project(snapshot)
+  // Only the final native payload knows which stations survived all filters.
+  // A successful clear is not a successful sample.
+  if(receipt)receipt.count=payload.online??0
   pending = pending.then(async () => {
     try {
       const native=nativeWidget()
       if(!native)return false
       const signature = JSON.stringify(payload)
-      if (signature === delivered) return true
+      if (signature === delivered) {
+        if(!receipt)return true
+        receipt.unchanged=true
+      }
       await native.plugin.publish(payload)
       delivered = signature
       return true
