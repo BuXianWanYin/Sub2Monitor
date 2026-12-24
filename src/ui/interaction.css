@@ -74,7 +74,7 @@ body:not(.web) #app #cards.board-pools article.pool-card{
 .pg-kpis b.pg-low,.pg-extra.pg-low,.pg-chip[data-alarm=true] b{color:#c72f42}
 /* Intrinsic content sets a lower bound. Each visible card and its chart
    share the remaining height. No polling or per-frame measurements. */
-.pool-card .plot.pg-chart{flex:1 0 auto;height:auto;min-height:clamp(46px,6vh,80px);margin:6px 4px 7px;overflow:visible;cursor:crosshair}
+.pool-card .plot.pg-chart{flex:1 0 auto;height:auto;min-height:26px;margin:6px 4px 7px;overflow:visible;cursor:crosshair}
 .pg-metrics,.pg-money,.pg-errors{justify-content:space-between;gap:5px}
 .pg-money,.pg-errors{border-top:1px solid #5978a523;padding-top:9px;margin-top:9px}
 .pg-metrics .pg-field,.pg-money .pg-field,.pg-chip{display:flex;gap:5px;align-items:center}
@@ -153,24 +153,52 @@ body:not(.web) .pg-head .pg-role{flex:none}
  .pg-roles button,.pg-picks button{padding-inline:7px}
 }
 
-/* Use the actual room above the divider, not the device or window height.
-   On a long list only the board scrolls. A short list stretches in place. */
-@container pool-board (min-height:1px){
- .pool-card .plot.pg-chart{min-height:clamp(40px,9cqh,86px)}
+/* Per-row sizing, not a fixed plot height. Non-chart rows keep their natural
+   size; only the plot consumes spare height. Avoid content clipping at zoom. */
+#app #cards.board-pools .pool-card>:not(.pg-chart){flex:none}
+body:not(.web) #app #cards.board-pools[data-density] article.pool-card{
+  padding-block:clamp(4px,calc(var(--pool-slot) * .066 - 5px),14px)
 }
-@container pool-board (max-height:555px){
- body:not(.web) #app #cards.board-pools article.pool-card{padding-block:clamp(6px,1.6cqh,10px)}
- .pool-card .pg-money,.pool-card .pg-errors{margin-top:clamp(2px,0.75cqh,5px);padding-top:clamp(2px,0.75cqh,5px)}
- .pool-card .pg-kpis{margin-top:clamp(2px,0.8cqh,5px)}
- .pool-card .plot.pg-chart{margin-block:clamp(2px,0.8cqh,5px)}
+#app #cards.board-pools[data-density] .pool-card .plot.pg-chart{
+  flex:1 0 auto;height:auto;
+  min-height:clamp(26px,calc(var(--pool-slot) * .25 - 6px),60px);
+  margin-block:clamp(1px,calc(var(--pool-slot) * .042 - 5px),7px)
 }
-@container pool-board (max-height:485px) and (min-width:460px){
- body.desktop #app #cards.board-pools article.pool-card{padding-block:clamp(4px,calc(5cqh - 14px),8px)}
- .pool-card .pg-kpis{display:flex;flex-wrap:wrap;column-gap:6px;justify-content:space-between}
- .pool-card .pg-kpis .pg-field>span{display:inline;margin-right:5px}
- .pool-card .pg-kpis b{font-size:18px}
- .pool-card .pg-kpis .pg-avail em{font-size:14px}
- .pool-card .pg-errors,.pool-card .pg-money{margin-top:3px;padding-top:3px}
- .pool-card .pg-chip{padding-block:0}
- .pool-card .plot.pg-chart{min-height:clamp(32px,9.25cqh,44px)}
+#app #cards.board-pools[data-density] :is(.pg-errors,.pg-money){
+  margin-top:clamp(1px,calc(var(--pool-slot) * .06 - 9px),9px);
+  padding-top:clamp(1px,calc(var(--pool-slot) * .06 - 9px),9px)
+}
+#app #cards.board-pools[data-density] .pg-kpis{margin-top:clamp(1px,calc(var(--pool-slot) * .052 - 6px),9px)}
+#app #cards.board-pools[data-density] :is(.pg-head,.pg-money,.pg-metrics){flex-wrap:wrap;row-gap:3px}
+#app #cards.board-pools[data-density] .pg-head .pg-name{min-width:38px}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis{
+ display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:1px 6px
+}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-field>span{
+ display:inline;margin-right:4px
+}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis b{
+ font-size:clamp(14px,calc(var(--pool-slot) * .08 + 3px),18px)
+}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-avail{
+ min-width:0
+}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis em{font-size:13px}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-head{min-height:22px}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-name{font-size:17px}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-head .pg-fold{padding:3px 8px}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-more{height:22px}
+#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-chip{padding-block:0}
+#app #cards.board-pools[data-density=dense] :is(.pg-field,.pg-tokens,.pg-extra,.pg-fold,.pg-chip span){font-size:11px}
+#app #cards.board-pools[data-density=dense] .pg-chip span{padding-block:0}
+#app #cards.board-pools[data-density=dense] :is(.pg-metrics,.pg-errors,.pg-money) b{font-size:12.5px}
+#app #cards.board-pools[data-density=dense] .pg-errors{row-gap:2px}
+#app #cards.board-pools[data-density=dense] .pg-metrics .pg-field{gap:3px}
+#app #cards.board-pools[data-density=dense] .pg-ring{width:10px!important;height:10px!important}
+@container pool-board (max-width:455px){
+ #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+ #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-field{display:flex;align-items:baseline}
+ #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-field:nth-child(even){justify-self:end}
+ #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-metrics{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
+ #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-metrics .pg-field:nth-child(even){justify-self:end}
 }

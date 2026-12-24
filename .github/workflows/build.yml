@@ -30,7 +30,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-26
           - arch: x64
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
@@ -93,7 +93,7 @@ jobs:
   ios:
     if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'ios'
     name: iPhone and iPad smoke test and unsigned device IPA
-    runs-on: ${{ github.ref_type == 'tag' && 'macos-15' || inputs.ios_runner || 'macos-26' }}
+    runs-on: ${{ inputs.ios_runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Check Apple Silicon and Xcode 26
@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ $(uname -m) == arm64 ]] || { echo "::error::Expected arm64"; exit 1; }
-          if [[ "${{ github.ref_type == 'tag' || inputs.ios_runner == 'macos-15' }}" == true ]]; then
+          if [[ "${{ inputs.ios_runner == 'macos-15' || inputs.ios_runner == 'macos-26' || github.event_name == 'push' }}" == true ]]; then
             app=$(for path in /Applications/Xcode_26*.app; do
               [[ $path =~ /Xcode_26(\.[0-9]+){0,2}\.app$ && -x "$path/Contents/Developer/usr/bin/xcodebuild" ]] || continue
               echo "$path"
@@ -200,7 +200,7 @@ jobs:
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='app.sub2monitor.mobile'" "$RUNNER_TEMP/badging.txt"
-          for asset in app.js surface.css summary-ice.svg summary-emerald.svg; do
+          for asset in app.js surface.css interaction.css summary-ice.svg summary-emerald.svg; do
             unzip -p "$apk" "assets/public/$asset" | cmp - "dist/$asset"
           done
       # Only a signed public binary is staged here. No signing material in CI.

@@ -239,6 +239,18 @@ function gutter(element,key){
  const width=(element.offsetWidth-element.clientWidth)+'px'
  if(element.style.getPropertyValue(key)!==width)element.style.setProperty(key,width)
 }
+// The divider can change the board height without resizing the BrowserWindow.
+// Measure the *rendered* rows (including repeated shared pools) once per resize.
+function sizePoolRows(height){
+ if(!cards.classList.contains('board-pools')||height<=0)return
+ const n=cards.childElementCount
+ if(!n)return
+ const per=Math.max(0,(height-6*(n-1))/n)
+ const density=per<166?'dense':per<245?'compact':'full'
+ if(cards.dataset.density!==density)cards.dataset.density=density
+ const px=per.toFixed(2)+'px'
+ if(cards.style.getPropertyValue('--pool-slot')!==px)cards.style.setProperty('--pool-slot',px)
+}
 function resizeFeed(){
  const isPrism=prismLayout(view.layout)
  app.classList.toggle('prismatic',isPrism)
@@ -262,7 +274,14 @@ function resizeFeed(){
  const css=getComputedStyle(panel)
  const feedWidth=panel.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)
  const minPanel=isPrism&&feedWidth<=435?168:127
- const ceiling=Math.max(127,available-(isPrism?104:144))
+ // When the whole board fits at the tightest density, do not let the
+ // divider clip the last line of a card. Long lists remain scrollable.
+ const grouped=view.layout==='pools'&&visible>0&&!side
+ const narrow=cards.clientWidth<478
+ const reserve=grouped?visible*((host?118:146)+(narrow?39:0)+Math.max(0,Math.ceil(slots.length/(narrow?3:5))-1)*(host?24:39))+
+  (visible-1)*6+(usageOpen?Math.min(visible,scope().billing.length)*20:0):0
+ const floor=reserve>0&&reserve+minPanel<=available?reserve:isPrism?104:144
+ const ceiling=Math.max(127,available-floor)
  const short=!side&&openFeed&&!customHeight&&area<349
  const expanded=openFeed&&!short&&!panel.hidden
  let suggested=view.layout==='stations'?Math.min(249,Math.max(140,area-38-Math.min(4,visible)*(usageOpen?105:86))):Math.min(260,Math.max(173,area-3*166-12))
@@ -292,7 +311,16 @@ function resizeFeed(){
  $('#feedToggle').setAttribute('aria-expanded',String(expanded))
 }
 if(typeof ResizeObserver==='function'){
- const monitor=new ResizeObserver(scheduleFit)
+ let poolFrame=0
+ const monitor=new ResizeObserver(events=>{
+  if(events.some(e=>e.target===cards)&&!poolFrame&&cards.classList.contains('board-pools')){
+   poolFrame=requestAnimationFrame(()=>{
+    poolFrame=0
+    if(dashboardVisible)sizePoolRows(cards.clientHeight)
+   })
+  }
+  scheduleFit()
+ })
  for(const el of [cards,scroll,$('header'),$('#strip'),$('footer')])monitor.observe(el)
 }
 function changeHeight(h){
@@ -1128,7 +1156,7 @@ function showBoard(changed){
    item.chart=trend(item.site,r,true)
   }
   renderPools(cards,visible,{minutes:rangeMin,costs,usage:usageOpen,amt})
-  if(previous!==visible.length||cards.usageShown!==usageOpen){cards.usageShown=usageOpen;scheduleFit()}
+  if(rebuild||previous!==visible.length||cards.usageShown!==usageOpen){cards.usageShown=usageOpen;sizePoolRows(cards.clientHeight);scheduleFit()}
   return
  }
  if(mode==='stations'||prismLayout(mode)){

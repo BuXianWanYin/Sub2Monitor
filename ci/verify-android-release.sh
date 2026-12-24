@@ -16,6 +16,6 @@ grep -Fx 'Signer #1 certificate SHA-256 digest: d5ec2ec4cee45c250f5ae2f39f1e8289
 "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/flags"
 grep -F "package: name='app.sub2monitor.mobile' versionCode='$code' versionName='$version'" "$RUNNER_TEMP/flags"
 if grep -q 'application-debuggable' "$RUNNER_TEMP/flags"; then exit 1; fi
-for asset in app.js surface.css summary-ice.svg summary-emerald.svg; do
+for asset in app.js surface.css interaction.css summary-ice.svg summary-emerald.svg; do
   unzip -p "$apk" "assets/public/$asset" | cmp - "dist/$asset"
 done
