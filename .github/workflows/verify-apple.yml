@@ -1,0 +1,149 @@
+name: Verify Apple clients on macOS 26 for Build 39
+on:
+  push:
+    branches: [ci/check-apple-39]
+permissions:
+  contents: read
+jobs:
+  mac:
+    if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'mac'
+    name: macOS DMG and smoke (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-26
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build locally signed development DMG (no Developer ID or notarization)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:mac -- --${{ matrix.arch }} --config.mac.identity=-
+      - name: Verify DMG and run packaged dashboard, widgets and notification tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          images=(release/*.dmg)
+          [[ "${#images[@]}" == 1 && -f "${images[0]}" ]]
+          dmg="${images[0]}"
+          hdiutil verify "$dmg"
+          mount=$(mktemp -d "$RUNNER_TEMP/monitor-dmg.XXXXXX")
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Sub2Monitor.app"
+          exe="$app/Contents/MacOS/Sub2Monitor"
+          test -x "$exe"
+          lipo "$exe" -verify_arch "$(uname -m)"
+          codesign --verify --deep --strict "$app"
+          mkdir -p artifacts
+          for mode in clean demo; do
+            flags=(--smoke-test)
+            if [[ "$mode" == demo ]]; then flags+=(--demo); fi
+            "$exe" "${flags[@]}"
+            node - "$mode" <<'NODE'
+          const assert = require('node:assert/strict')
+          const result = require('./artifacts/desktop-smoke.json')
+          assert.deepEqual(result, { ok: true, state: 'ready', platform: 'darwin',
+            demo: process.argv[2] === 'demo', isolated: true })
+          console.log(result)
+          NODE
+            mv artifacts/desktop-smoke.json "artifacts/mac-$mode.json"
+          done
+          (cd release && shasum -a 256 ./*.dmg > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-mac-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/SHA256SUMS
+            artifacts/mac-*.json
+          retention-days: 7
+
+  ios:
+    if: github.event_name == 'push' || inputs.target == 'clients' || inputs.target == 'ios'
+    name: iPhone and iPad smoke test and unsigned device IPA
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check Apple Silicon and Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(uname -m) == arm64 ]] || { echo "::error::Expected arm64"; exit 1; }
+          if [[ $(uname -m) == arm64 ]]; then
+            app=$(for path in /Applications/Xcode_26*.app; do
+              [[ $path =~ /Xcode_26(\.[0-9]+){0,2}\.app$ && -x "$path/Contents/Developer/usr/bin/xcodebuild" ]] || continue
+              echo "$path"
+            done | sort -V | tail -n 1)
+            [[ -n "$app" ]] || { echo "::error::No stable Xcode 26 installed"; exit 1; }
+            export DEVELOPER_DIR="$app/Contents/Developer"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          version=$(xcodebuild -version)
+          echo "$version"
+          [[ $version =~ ^Xcode[[:space:]]26([.][0-9]+)*[[:space:]] ]] || { echo "::error::Expected Xcode 26"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run sync
+      - run: npm run check:mobile
+      - name: Smoke test on iPhone and iPad simulators
+        env:
+          BITRISE_DEPLOY_DIR: ${{ runner.temp }}/ios-smoke
+        run: bash ci/bitrise-ios.sh
+      - name: Upload available simulator diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-ios-diagnostics
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/ios-smoke/iOS-start.png
+            ${{ runner.temp }}/ios-smoke/iPadOS-start.png
+            ${{ runner.temp }}/ios-smoke/ios-smoke.txt
+          retention-days: 7
+      - name: Build and verify the unsigned iPhone IPA
+        id: ipa
+        shell: bash
+        env:
+          BITRISE_DEPLOY_DIR: ${{ runner.temp }}/ios-ipa
+        run: |
+          set -euo pipefail
+          bash ci/bitrise-ipa.sh
+          version=$(node -p 'require("./package.json").version')
+          ipa="Sub2Monitor-$version-ios-arm64-unsigned.ipa"
+          cd "$BITRISE_DEPLOY_DIR"
+          test -s "$ipa"
+          test -s iOS-SHA256SUMS
+          # Compare the entire checksum record, including the expected filename.
+          shasum -a 256 "$ipa" | cmp - iOS-SHA256SUMS
+          echo "file=$ipa" >> "$GITHUB_OUTPUT"
+      - name: Upload the IPA and checksum directly
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-ios-arm64-unsigned
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/ios-ipa/${{ steps.ipa.outputs.file }}
+            ${{ runner.temp }}/ios-ipa/iOS-SHA256SUMS
+          retention-days: 7
