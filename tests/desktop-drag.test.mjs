@@ -35,7 +35,7 @@ test('panel drag allows negative-X displays while keeping the title reachable',(
 test('native clients use persisted monitor toggle for both visibility entry points',()=>{
  const source=readFileSync(new URL('../src/ui/app.mjs',import.meta.url),'utf8')
  assert.match(source,/data-act="toggle" aria-label=/)
- assert.match(source,/btn\('toggle',!web\?'隐藏并暂停'/)
+ assert.match(source,/btn\('toggle',site.enabled\?'暂停监听':'恢复监听'/)
  assert.match(source,/const active=\(\)=>sites\.filter\(s=>s.enabled\)/)
  assert.doesNotMatch(source,/hidden-cards-v1/)
 })

@@ -27,178 +27,132 @@ body:not(.web) #modal .entry .site-name{max-width:100%;white-space:nowrap;text-o
  body:not(.web) #modal .card-visibility{padding:0 5px}
 }
 
-/* Linked pools share one vertical scrolling surface with the front cards. */
+/* One scroller. The chart is the only flexible part of a row, so a bill
+   adds height to its front, not empty space to every linked pool. */
 body:not(.web) #app #cards.board-pools{
  display:flex;flex-direction:column;gap:6px;overflow:auto;margin:0;
- padding:0 6px;scrollbar-width:thin;scrollbar-color:#94a6bc88 transparent;container:pool-board / size
+ padding:0 var(--shell-inset,6px);container:pool-board / size;overflow-anchor:none
 }
 body:not(.web) #app.right-pane #cards.board-pools{padding-right:0}
 body:not(.web) #app #cards.board-pools article.pool-card{
- flex:1 0 auto;position:relative;display:flex;flex-direction:column;gap:0;min-height:min-content;height:auto;
- padding:13px 16px 12px;border:0;border-radius:16px;overflow:visible;
- color:#101c30;background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--color) 6%,transparent),transparent 72%),linear-gradient(130deg,#ffffffee,#ffffffbd 65%,#ffffffed);
- box-shadow:var(--mist-light);font-variant-numeric:tabular-nums
+ --pad-x:13px;--kpi-size:17px;
+ flex:1 0 auto;position:relative;display:flex;flex-direction:column;gap:0;
+ min-height:min-content;min-width:0;height:auto;padding:8px var(--pad-x) 9px;
+ border:0;border-radius:18px;overflow:visible;color:#10213c;
+ background:linear-gradient(105deg,#ffffffed,#ffffffab);
+ box-shadow:inset 0 0 0 1px #ffffffbb,0 2px 4px #18326309;
+ font-variant-numeric:tabular-nums
 }
-#cards.board-pools .pool-card[data-kind=child]{margin-left:17px}
+.pool-card>:not(.pg-chart){flex:none}
+.pool-card[data-kind=child]{margin-left:17px}
 .pool-card[data-kind=child]::before{
- content:'';position:absolute;left:-10px;top:-6px;bottom:0;border-left:1px solid #96aec9b8;pointer-events:none
+ content:'';position:absolute;left:-11px;top:-6px;bottom:0;border-left:2px solid #9cbdf0;pointer-events:none
 }
-.pool-card[data-kind=child]::after{content:'';position:absolute;left:-10px;top:26px;width:10px;border-top:1px solid #96aec9b8;pointer-events:none}
-.pool-card[data-kind=child].pg-last::before{height:32px;border-bottom:1px solid #96aec9b8;border-radius:0 0 0 6px;width:10px}
-.pool-card.pg-last::after{display:none}
-.pg-head,.pg-name,.pg-metrics,.pg-errors,.pg-money,.pg-line,.pg-roles,.pg-picks,.pg-billing{display:flex;align-items:center;gap:8px}
-.pg-head{min-height:27px;white-space:nowrap}
-.pg-head .pg-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--color);box-shadow:0 0 0 4px color-mix(in srgb,var(--color) 11%,transparent)}
-.pg-head .pg-name{font-size:20px;font-weight:700;letter-spacing:-.55px;min-width:0;flex-shrink:1;padding-left:4px;margin-left:-4px}
-.pg-name b,.pg-state,.pg-line strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pg-state{font-size:12px;color:#087758;min-width:0;max-width:24%}
-[data-kind=child] .pg-state{color:#536681}
-.pg-head .pg-warn{color:#a34218}
-.pg-role{border-radius:6px;color:color-mix(in srgb,var(--color) 57%,#0b2039);background:color-mix(in srgb,var(--color) 10%,transparent);font-size:11px;line-height:20px;font-weight:600;padding:0 6px}
+.pool-card[data-kind=child].pg-last::before{bottom:50%}
+.pool-card[data-kind=child]::after{
+ content:'';position:absolute;left:-13px;top:calc(50% - 3px);width:13px;height:6px;pointer-events:none;
+ background:radial-gradient(circle at 3px 3px,#7da8ed 2.8px,transparent 3px),linear-gradient(#9cbdf0,#9cbdf0) right center / 10px 1.5px no-repeat
+}
+.pg-identity,.pg-name,.pg-metrics,.pg-errors,.pg-money{display:flex;align-items:center;gap:8px}
+.pg-head{
+ display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto auto;
+ gap:3px 6px;min-height:28px;white-space:nowrap
+}
+.pg-identity{min-width:0;gap:6px}
+.pg-dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--color);box-shadow:0 0 0 4px color-mix(in srgb,var(--color) 11%,transparent)}
+.pg-name{font-size:18px;font-weight:700;letter-spacing:-.4px;color:#0b1c34;min-width:38px;flex-shrink:1;padding-left:4px;margin-left:-4px;gap:7px}
+.pg-name b,.pg-role{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-state{font-size:11px;color:#a34218}
+.pg-role{border-radius:6px;color:#527191;background:#edf2f9;font-size:11px;line-height:20px;font-weight:580;padding:0 7px;max-width:50%}
 .pg-role[data-shared=true]{background:#eee8ff;color:#6838b5}
-.pg-extra,.pg-tokens{color:#36506b;font-size:12px;font-weight:550}
-.pg-extra{color:#087758}
-.pg-tokens:not([hidden])+.pg-extra{border-left:1px solid #ccd8e4;padding-left:8px}
-.pg-head .pg-fold{padding:6px 10px;background:#dff3f0c9;color:#166557;font-weight:600;font-size:12px;border-radius:9px;gap:7px}
-.pg-fold[aria-expanded]::after{content:'';border:solid currentColor;border-width:0 1.5px 1.5px 0;width:6px;height:6px;transform:rotate(45deg);margin:-3px 1px 0 2px}
-.pg-fold[aria-expanded=true]::after{transform:rotate(225deg);margin-top:3px}
-.pg-head .pg-fold.pg-offline{background:#fff2dc;color:#925725}
-.pg-more{height:26px;width:23px;font-size:10px;letter-spacing:1px;color:#516886}
-.pg-kpis{display:grid;grid-template-columns:1.06fr 1.15fr 1.25fr 1.17fr;gap:9px;margin-top:9px}
-.pg-field{font-size:12px;color:#526480;white-space:nowrap}
-.pg-field b,.pg-chip b{color:#101c30;font-size:14px;letter-spacing:-.27px;line-height:1.25}
-.pg-kpis .pg-field>span{display:block;margin-bottom:1px}
-.pg-kpis b{font-size:23px;letter-spacing:-.55px}
-.pg-kpis em{font-style:normal;color:#647894;font-size:16px;font-weight:550}
-.pg-kpis .pg-avail{justify-self:end;min-width:81px}
-.pg-kpis b.pg-low,.pg-extra.pg-low,.pg-chip[data-alarm=true] b{color:#c72f42}
-/* Intrinsic content sets a lower bound. Each visible card and its chart
-   share the remaining height. No polling or per-frame measurements. */
-.pool-card .plot.pg-chart{flex:1 0 auto;height:auto;min-height:26px;margin:6px 4px 7px;overflow:visible;cursor:crosshair}
-.pg-metrics,.pg-money,.pg-errors{justify-content:space-between;gap:5px}
-.pg-money,.pg-errors{border-top:1px solid #5978a523;padding-top:9px;margin-top:9px}
-.pg-metrics .pg-field,.pg-money .pg-field,.pg-chip{display:flex;gap:5px;align-items:center}
-.pg-money .pg-field b{font-size:13.5px}
+.pg-fold{grid-column:3;grid-row:1;padding:4px 9px;background:#e8f0ff;color:#195bd1;font-weight:600;font-size:12px;border-radius:9px;gap:7px;height:28px}
+.pg-fold[aria-expanded]::before{content:'';border:solid currentColor;border-width:0 1.5px 1.5px 0;width:6px;height:6px;transform:rotate(45deg);margin:-3px 1px 0 2px}
+.pg-fold[aria-expanded=true]::before{transform:rotate(225deg);margin-top:3px}
+.pg-fold[aria-expanded=true]{background:#dfedff;color:#115ad3}
+.pg-fold.pg-offline{background:#fff2dc;color:#925725}
+.pg-more{grid-column:4;grid-row:1;height:26px;width:26px;font-size:10px;letter-spacing:1px;color:#516886}
+.pg-errors{grid-column:2;grid-row:1;flex-wrap:wrap;gap:4px 5px;min-width:0}
+.pg-head:where(:has(.pg-fold[hidden])) .pg-errors{grid-column:2 / span 2}
+.pg-head.pg-wrap .pg-errors{grid-row:2;grid-column:1 / -1}
+.pg-chip{font-size:10.5px;line-height:14px;padding:2px 5px;gap:5px;color:#536783;background:#ecf1f8;border-radius:5px}
+.pg-chip b{color:#273e5e}
+.pg-chip[data-alarm=true]{background:#ffe8ed}
+.pg-chip[data-alarm=true] b,.pg-kpis b.pg-low{color:#c72f42}
+.pg-chip:hover,.pg-more:hover,.pg-name:hover{background:#e4eefb}
+.pg-fold:hover{background:#d6e7ff}
+.pg-kpis{display:grid;grid-template-columns:1.02fr .96fr 1.12fr 1.06fr;gap:2px 5px;margin-top:3px}
+.pg-field{font-size:11.5px;color:#5d708e;line-height:17px;min-width:0;overflow-wrap:anywhere}
+.pg-field b{color:#122540;font-weight:680}
+.pg-kpis .pg-field>span{display:block}
+.pg-kpis b{font-size:var(--kpi-size);line-height:21px;letter-spacing:-.3px}
+.pg-kpis em{font-style:normal;color:#70829b;font-size:14px;font-weight:550}
+.pg-avail{text-align:right}
+.pool-card .plot.pg-chart{flex:1 0 auto;height:auto;min-height:30px;margin:3px 3px 4px;overflow:visible;cursor:crosshair}
+.pg-metrics,.pg-money{justify-content:space-between;gap:2px 4px;flex-wrap:wrap}
+.pg-metrics .pg-field,.pg-money .pg-field{display:flex;gap:3px;align-items:center}
+.pg-metrics .pg-field{font-weight:550;line-height:19px}
+.pg-money{position:relative;padding-top:12px}
+.pg-money::before{content:'';position:absolute;inset:5px 0 auto;border-top:1px solid #7586a725}
 .pg-metrics [data-sla=critical]{color:#c7223d;background:#ffe8ed}
 .pg-metrics [data-sla=warning]{color:#8f4d00;background:#fff0cd}
-.pg-ring{width:13px;height:13px;border-radius:50%;background:conic-gradient(var(--t) var(--level),#dce6ee 0);mask:radial-gradient(transparent 43%,#000 47%)}
-.pg-errors{flex-wrap:wrap;gap:6px 9px;font-size:12px;color:#526480}
-.pg-errors small{font-size:11.5px;color:inherit}
-.pg-chip{padding:1px;min-width:48px;font-size:11.5px;color:inherit;white-space:nowrap}
-.pg-chip span{background:#e9eff7;border-radius:6px;padding:2px 6px;font-weight:600}
-.pg-chip[data-code="429"] span{background:#ffefdf;color:#934d16}
-.pg-chip[data-code="529"] span{background:#f2eaff;color:#7547b6}
-.pg-chip:hover,.pg-more:hover,.pg-fold:hover,.pg-name:hover{background:#e4eefb}
-#app #strip #groupsBtn{padding:4px 5px;font-size:12px;font-weight:600;color:#405676;gap:3px}
-#groupEditor .pg-setting,.pg-billing{margin:7px 0;background:#ffffffb3;border-radius:12px;padding:11px 12px;border:1px solid #d6e0ee}
-.pg-line,.pg-billing{justify-content:space-between;flex-wrap:wrap}
-.pg-roles{padding:3px;background:#ebf0f7;border-radius:10px;gap:2px}
-.pg-roles button,.pg-picks button{font-size:12px;min-height:30px;padding:4px 10px;border-radius:8px;font-weight:600;max-width:100%;overflow-wrap:anywhere}
-.pg-roles button[aria-pressed=true]{background:white;color:#175dcb;box-shadow:0 1px 4px #14243c20}
-.pg-picks{flex-wrap:wrap;gap:6px}
-.pg-setting .pg-picks{margin-top:9px}
-.pg-picks small{font-size:12px;color:#566781}
-.pg-picks button{background:#eaf0f9;color:#475f78}
-.pg-picks button[aria-pressed=true]{background:#ddf6ed;color:#086652}
-.pg-picks button[aria-pressed=true]::before{content:'✓';margin-right:4px}
-#groupError:empty{display:none}
-@container pool-board (max-width:470px){
- body:not(.web) #app #cards.board-pools article.pool-card{padding:11px}
- .pg-field,.pg-head .pg-fold,.pg-extra,.pg-tokens,.pg-chip{font-size:11px}
- .pg-head{gap:6px}
- .pg-kpis{gap:4px}.pg-kpis b{font-size:19px}.pg-kpis em{font-size:13px}
- .pg-kpis .pg-avail{min-width:0}
- .pg-metrics .pg-field,.pg-money .pg-field,.pg-chip{gap:3px}
- .pg-field:not(.pg-users,.pg-rpm,.pg-tpm,.pg-avail) b,.pg-chip b{font-size:12px}
+.pg-ring{width:11px;height:11px;flex:none;border-radius:50%;background:conic-gradient(var(--t) var(--level),#dce6ee 0);mask:radial-gradient(transparent 43%,#000 47%)}
+/* Density depends on the room left after all actual text rows, including
+   wrapped error codes. Dense minimum: 10px padding + 2px + 4px + 30px plot. */
+body:not(.web) #app #cards.board-pools[data-density=dense] article.pool-card{padding-block:5px}
+.board-pools[data-density=dense] .pg-kpis{margin-top:2px}
+.board-pools[data-density=dense] .plot.pg-chart{margin-block:2px}
+body:not(.web) #app #cards.board-pools[data-density=full] article.pool-card{--kpi-size:20px;padding-bottom:12px}
+.board-pools[data-density=full] .pg-kpis{margin-top:6px}
+.board-pools[data-density=full] .plot.pg-chart{margin-block:11px 9px}
+@container pool-board (max-width:448px){
+ .pg-head,.pg-identity,.pg-errors{column-gap:3px}
+ .pg-chip{gap:3px;padding-inline:4px;font-size:10px}
+ .pg-fold{padding-inline:6px;font-size:11px}
+ .pg-field{font-size:11px}
+ .pg-kpis b{font-size:min(var(--kpi-size),17px)}
+ .pg-kpis em{font-size:13px}
+}
+@container pool-board (max-width:395px){
+ body:not(.web) #app #cards.board-pools article.pool-card{--pad-x:10px}
+ .pg-head:not(:has(.pg-fold[hidden])) .pg-errors,.pg-head:has(.pg-state:not([hidden])) .pg-errors{grid-row:2;grid-column:1 / -1}
+ .pg-field{font-size:10.5px}
+ .pg-kpis b{font-size:15px}
+ .pg-kpis em{font-size:12px}
+ .pg-name{font-size:17px}
+ .pg-metrics .pg-field,.pg-money .pg-field{gap:2px}
  .pg-ring{width:10px;height:10px}
- .pg-errors small{display:none}
- #cards.board-pools .pool-card[data-kind=child]{margin-left:12px}
 }
-@media(max-width:560px){
- body:not(.web) #app #strip:has(#groupsBtn) #ranges{display:none}
- body:not(.web) #app #strip:has(#groupsBtn) #period{display:inline-flex}
- body:not(.web) #app #strip #groupsBtn svg{display:none}
+@container pool-board (max-width:342px){
+ .pg-head:has(.pg-errors) .pg-errors{grid-row:2;grid-column:1 / -1}
+ .pg-kpis,.pg-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pg-kpis .pg-field>span{display:inline;margin-right:4px}
+ .pg-kpis .pg-field:nth-child(even),.pg-metrics .pg-field:nth-child(even){justify-self:end}
 }
+
+#groupError:empty{display:none}
 @media(max-width:435px){
- body:not(.web) #app #strip #manage svg,body:not(.web) #app #strip #groupsBtn svg{display:none}
- body:not(.web) #app #strip #groupsBtn{padding-inline:2px}
+ body:not(.web) #app #strip #manage svg{display:none}
 }
-
-/* Capacitor and older WKWebViews: keep intrinsic rows readable even without container queries. */
-body:not(.desktop):not(.web) :is(.pg-fold,.pg-more,.pg-name,.pg-chip,.pg-roles button,.pg-picks button){min-height:32px}
-body:not(.desktop):not(.web) #groupsBtn{min-height:36px}
-body:not(.desktop):not(.web) .pg-more{min-width:30px}
-body:not(.web) .pg-head .pg-name{max-width:44%}
-body:not(.web) .pg-head .pg-role{flex:none}
-@media(max-width:480px){
- body:not(.web) #app #cards.board-pools article.pool-card{padding:11px}
- .pg-field,.pg-head .pg-fold,.pg-extra,.pg-tokens,.pg-chip{font-size:11px}
- .pg-kpis{gap:3px}.pg-kpis b{font-size:18px}.pg-kpis em{font-size:13px}
- .pg-kpis .pg-avail{min-width:0}
- .pg-metrics .pg-field,.pg-money .pg-field{gap:3px}
- .pg-metrics b,.pg-money b{font-size:12px}
- .pg-head{gap:5px}
- .pg-errors small{display:none}
- #cards.board-pools .pool-card[data-kind=child]{margin-left:12px}
+/* Touch WebViews, including split-screen on tablets. Keep the 6px card gutter. */
+body:not(.desktop):not(.web) :is(.pg-fold,.pg-more,.pg-name){min-height:36px}
+body:not(.desktop):not(.web) .pg-more{min-width:34px}
+body:not(.desktop):not(.web) .pg-chip{min-height:30px}
+body:not(.desktop):not(.web) #cards.board-pools{overscroll-behavior-y:contain;touch-action:pan-y pinch-zoom}
+body:not(.desktop):not(.web) #app #strip :is(#period,#manage,#views){min-height:34px}
+body:not(.desktop):not(.web) #feedGrip::after{content:'';position:absolute;inset:-4px 25%}
+body:not(.desktop):not(.web) #feedGrip{position:relative}
+@media(max-width:485px){
+ body:not(.desktop):not(.web) #app #strip #ranges{display:none}
+ body:not(.desktop):not(.web) #app #strip #period{display:inline-flex;min-width:0;padding-inline:3px}
+ body:not(.desktop):not(.web) #app #strip #demo .badge{font-size:10px;padding-inline:3px}
 }
-@media(max-width:390px){
- .pg-head .pg-name{font-size:17px}
- .pg-head .pg-fold{padding-inline:6px}
- .pg-metrics{flex-wrap:wrap}
- .pg-metrics .pg-field{font-size:10.5px}
- .pg-kpis b{font-size:17px}
- .pg-money{flex-wrap:wrap}
- body:not(.web) #app #strip #period{min-width:0;padding-inline:3px}
- body:not(.web) #app #strip:has(#groupsBtn) #demo .badge{font-size:10px;padding-inline:3px}
- .pg-roles button,.pg-picks button{padding-inline:7px}
+@media(max-width:360px){
+ body:not(.desktop):not(.web) #app #strip{gap:3px}
+ body:not(.desktop):not(.web) #app #strip #views{font-size:12px}
+ body:not(.desktop):not(.web) #app #strip #manage{padding-inline:2px}
 }
-
-/* Per-row sizing, not a fixed plot height. Non-chart rows keep their natural
-   size; only the plot consumes spare height. Avoid content clipping at zoom. */
-#app #cards.board-pools .pool-card>:not(.pg-chart){flex:none}
-body:not(.web) #app #cards.board-pools[data-density] article.pool-card{
-  padding-block:clamp(4px,calc(var(--pool-slot) * .066 - 5px),14px)
-}
-#app #cards.board-pools[data-density] .pool-card .plot.pg-chart{
-  flex:1 0 auto;height:auto;
-  min-height:clamp(26px,calc(var(--pool-slot) * .25 - 6px),60px);
-  margin-block:clamp(1px,calc(var(--pool-slot) * .042 - 5px),7px)
-}
-#app #cards.board-pools[data-density] :is(.pg-errors,.pg-money){
-  margin-top:clamp(1px,calc(var(--pool-slot) * .06 - 9px),9px);
-  padding-top:clamp(1px,calc(var(--pool-slot) * .06 - 9px),9px)
-}
-#app #cards.board-pools[data-density] .pg-kpis{margin-top:clamp(1px,calc(var(--pool-slot) * .052 - 6px),9px)}
-#app #cards.board-pools[data-density] :is(.pg-head,.pg-money,.pg-metrics){flex-wrap:wrap;row-gap:3px}
-#app #cards.board-pools[data-density] .pg-head .pg-name{min-width:38px}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis{
- display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:1px 6px
-}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-field>span{
- display:inline;margin-right:4px
-}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis b{
- font-size:clamp(14px,calc(var(--pool-slot) * .08 + 3px),18px)
-}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-avail{
- min-width:0
-}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis em{font-size:13px}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-head{min-height:22px}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-name{font-size:17px}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-head .pg-fold{padding:3px 8px}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-more{height:22px}
-#app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-chip{padding-block:0}
-#app #cards.board-pools[data-density=dense] :is(.pg-field,.pg-tokens,.pg-extra,.pg-fold,.pg-chip span){font-size:11px}
-#app #cards.board-pools[data-density=dense] .pg-chip span{padding-block:0}
-#app #cards.board-pools[data-density=dense] :is(.pg-metrics,.pg-errors,.pg-money) b{font-size:12.5px}
-#app #cards.board-pools[data-density=dense] .pg-errors{row-gap:2px}
-#app #cards.board-pools[data-density=dense] .pg-metrics .pg-field{gap:3px}
-#app #cards.board-pools[data-density=dense] .pg-ring{width:10px!important;height:10px!important}
-@container pool-board (max-width:455px){
- #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
- #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-field{display:flex;align-items:baseline}
- #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-kpis .pg-field:nth-child(even){justify-self:end}
- #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-metrics{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px}
- #app #cards.board-pools:is([data-density=compact],[data-density=dense]) .pg-metrics .pg-field:nth-child(even){justify-self:end}
+@media(pointer:coarse){
+ #modal .mg :is(.mg-edit,.mg-listen,.mg-move,.mg-chip),#modal .ux-option{min-height:42px}
+ #modal .mg .mg-title{flex-wrap:wrap}
+ #modal .mg .mg-tabs{flex-shrink:0}
 }

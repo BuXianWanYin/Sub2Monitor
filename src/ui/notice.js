@@ -5,7 +5,8 @@ function update(events){
  document.querySelector('#time').textContent=stamp
  const named=events.some(x=>x.account)
  pane.classList.toggle('named',named)
- counter.textContent=events.length>3?events.length+' 项':''
+ const count=new Set(events.map(x=>x.site)).size
+ counter.textContent=events.length>1?count+' 站 · '+events.length+' 项':''
  const offset=rows.scrollTop
  rows.replaceChildren(...events.map(item=>{
   const entry=document.createElement('div')
@@ -21,7 +22,7 @@ function update(events){
   entry.append(site,type,box)
   if(item.account){
    const sub=document.createElement('small')
-   sub.textContent=item.message
+   sub.textContent=sub.title=item.message
    box.append(sub)
    const copy=document.createElement('button')
    copy.className='copy';copy.type='button';copy.title='复制完整账号名称'
@@ -46,7 +47,7 @@ function update(events){
 window.glass?.listen(update)
 pane.onclick=e=>{
  if(e.target.closest('.copy'))return
- window.glass?.act(e.target.closest('header button')?'close':'open')
+ window.glass?.act(e.target.closest('header button:not(.open)')?'close':'open')
 }
 pane.onpointerenter=()=>window.glass?.act('hold')
 pane.onpointerleave=()=>window.glass?.act('release')

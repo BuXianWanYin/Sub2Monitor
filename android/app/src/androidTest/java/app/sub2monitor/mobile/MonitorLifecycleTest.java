@@ -36,7 +36,7 @@ public class MonitorLifecycleTest {
         assumeTrue("1".equals(InstrumentationRegistry.getArguments().getString("exerciseMonitor")));
         try(ActivityScenario<MainActivity> a=ActivityScenario.launch(MainActivity.class)){
             expect(a,"document.querySelector('#app')?.dataset.ready==='true'");
-            expect(a,"!!document.querySelector('#groupsBtn')");
+            expect(a,"!!document.querySelector('#manage')");
             expect(a,"!!document.querySelector('[data-act=preview]')");
             evaluate(a,"document.querySelector('[data-act=preview]').click()");
             expect(a,"document.querySelectorAll('.pool-card').length===1");
@@ -44,9 +44,16 @@ public class MonitorLifecycleTest {
             expect(a,"document.querySelectorAll('.pool-card').length===3 && document.querySelectorAll('.pool-card .pg-chart svg').length===3");
             expect(a,"document.querySelectorAll('.pool-card[data-kind=child] .pg-money:not([hidden])').length===0");
             expect(a,"document.querySelector('#cards').scrollWidth<=document.querySelector('#cards').clientWidth+1");
-            evaluate(a,"document.querySelector('#groupsBtn').click()");
-            expect(a,"document.querySelectorAll('.pg-setting').length===3");
-            evaluate(a,"document.querySelector('#saveGroups').click()");
+            expect(a,"!document.querySelector('#modal').open && document.querySelector('.pg-fold').getAttribute('aria-expanded')==='true'");
+            expect(a,"getComputedStyle(document.querySelector('#cards')).rowGap==='6px'");
+            evaluate(a,"document.querySelector('#manage').click()");
+            expect(a,"document.querySelectorAll('.mg-tabs button').length===3");
+            evaluate(a,"document.querySelector('[data-act=pool-settings]').click()");
+            expect(a,"document.querySelectorAll('#groupEditor .mg-pool').length===2");
+            evaluate(a,"document.querySelector('[data-act=billing-settings]').click()");
+            expect(a,"document.querySelectorAll('#manageBilling [data-mg=bill]').length===1");
+            evaluate(a,"document.querySelector('[data-act=pool-settings]').click()");
+            evaluate(a,"document.querySelector('#groupEditor [data-mg=save]').click()");
             expect(a,"!document.querySelector('#modal').open");
             evaluate(a,"document.querySelector('.pg-fold').click()");
             expect(a,"document.querySelectorAll('.pool-card').length===1 && document.querySelector('#online').innerText.includes('3/3')");

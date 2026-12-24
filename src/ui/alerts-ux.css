@@ -1,0 +1,46 @@
+/* Alarm dialogs use a bounded list, independent of the dashboard's resizable feed. */
+.ax{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);font-size:13px}
+.ax h3{color:#526887;font-size:12px;margin:9px 3px 3px}
+.ax .panel{padding:12px;gap:6px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.ax-select,.ax-totals{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ax-totals>div{display:grid;padding:12px;border-radius:12px;background:white;color:#526887;font-size:12px}
+.ax-totals b{font-size:20px;color:#132444;overflow-wrap:anywhere}
+.ax-chips,.ax-line,.ax-row,.ax-event>span{display:flex;align-items:center;gap:6px;min-width:0}
+.ax-chips{flex-wrap:wrap;margin:6px 0}
+.ax-chips button{background:#ffffffaa;border:1px solid #d6e0ef;color:#50617e;border-radius:9px;font-size:12px;padding:6px 10px}
+.ax-chips button[aria-pressed=true]{background:#e4eeff;border-color:#a8c5ff;color:#1359dc;font-weight:650}
+.ax-line{min-height:32px}
+.ax-line>:last-child{margin-left:auto}
+.ax-line>span:last-child{color:#556787;text-align:right}
+.ax-link{color:#175bdd;font-size:12px;padding:6px;font-weight:600;min-height:30px}
+#axList{background:#ffffffdb;border-radius:15px;padding:0 12px;max-height:min(350px,47vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#axList .noevents{height:auto;padding:30px 0}
+.ax-row+.ax-row,.ax .panel .ax-line+.ax-line{border-top:1px solid #dfe7f3}
+.ax-event{display:grid;grid-template-columns:12px minmax(0,1fr);gap:3px 6px;flex:1;min-width:0;padding:12px 3px;text-align:left}
+.ax-event i{height:9px;width:9px;border-radius:50%}
+.ax-event small{grid-column:2;color:#536887;font-size:12px}
+.ax-event small,.ax-event b,.ax-event strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ax-event b{max-width:40%;flex-shrink:0}
+.ax-badge{padding:2px 6px;flex:none;color:#335c99;background:#e9f1ff;border-radius:6px;font-size:11px;font-weight:650}
+.ax-badge[data-code="429"]{background:#fff0d9;color:#a74e08}
+.ax-badge[data-code="529"]{background:#efe8ff;color:#7135be}
+.ax-copy{padding:7px 9px;border-radius:9px;font-size:12px;font-weight:600;background:#edf3fb;color:#38567e;min-width:61px}
+.ax-copy.copied{background:#def7ef;color:#087357}
+.ax .actions{margin-top:9px;gap:6px}
+#axPopup .switch.active{background:#08b583}
+#axPopup button.ax-line{padding-top:9px;gap:9px}
+#axPopup button.ax-line span{margin-left:auto;color:#536887;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:right}
+#axPopup .notice-options{background:#e4ecf7;border-radius:12px;padding:3px;grid-template-columns:repeat(3,1fr)}
+#axPopup .notice-options button{background:transparent;font-size:13px;font-weight:600}
+#axPopup .notice-options button[aria-pressed=true]{background:white;color:#175bdd}
+.ax-sample{background:#dfeafa;padding:12px;border-radius:15px}
+.ax-sample .panel{box-shadow:0 4px 12px #284f7612}
+.ax-sample .ax-line{flex-wrap:wrap}
+#axFeedback:empty{display:none}
+@media(max-width:365px){
+ .ax-chips button{padding-inline:7px}
+ .ax-link{padding-inline:3px}
+ .ax-event{font-size:12px}
+ #axList{padding-inline:6px}
+ .ax-event b{max-width:33%}
+}

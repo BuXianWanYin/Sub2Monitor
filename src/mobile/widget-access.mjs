@@ -76,9 +76,9 @@ export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTM
   open(head('原地刷新授权')+'<div id="widgetGrant" class="panel">'+
    (sites.length?'<label>选择站点'+selectHTML('accessSite',sites.map(s=>[s.id,s.name]),sites[0].id,'选择站点')+'</label>'+
     '<div id="accessTarget" class="dim"></div><label>组件专用受限 Key<input type="password" id="widgetKey" maxlength="512" spellcheck="false" autocapitalize="none" autocomplete="new-password" placeholder="adm_sc_…"></label>'+
-    '<p>仅用于桌面独立刷新，不共享主程序登录。最多授权 5 个站点。</p>':'<p>请先登录并启用站点</p>')+
+    '<p>组件使用独立只读授权，最多 5 站。</p>':'<p>请先登录并启用站点</p>')+
    '<p id="accessNote" role="status"></p><div class="row">'+btn('grant-back','返回',null,'big soft')+
-   (sites.length?'<div class="grow"></div>'+btn('grant-revoke','移除授权',null,'big danger')+btn('grant-save','保存',null,'big primary'):'')+
+   (sites.length?'<div class="grow"></div>'+btn('grant-revoke','移除授权',null,'big danger')+btn('grant-save','保存授权',null,'big primary'):'')+
    '</div></div>')
   const area=modal.querySelector('#widgetGrant'),select=area.querySelector('#accessSite')
   const field=area.querySelector('#widgetKey'),note=area.querySelector('#accessNote')
@@ -91,7 +91,7 @@ export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTM
    area.querySelector('#accessTarget').textContent=s?.url||'站点已变更'
    revoke.hidden=!s||!grants.has(s.id)
    save.disabled=!s||!ready
-   note.textContent=!ready?'正在确认共享权限…':!s?'站点不可用':grants.has(s.id)?'本机已配置，留空保留原授权':'未配置 · 仅本机快照'
+   note.textContent=!ready?'正在确认共享权限…':!s?'站点不可用':grants.has(s.id)?'已授权 · 留空保留':'未授权 · 仅显示快照'
   }
   area.querySelector('[data-act=grant-back]').onclick=back
   if(!select)return

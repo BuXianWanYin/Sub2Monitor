@@ -37,6 +37,4 @@ dialog:has(#widgetPanel) .section-head h2{font-size:17px;font-weight:700}
 
 
 /* Only the Mac desktop settings menu contains this switch. */
-[data-act="capsule"] .capsule-flag{display:flex;align-items:center;border-radius:20px;padding:3px;width:37px;height:22px;background:#aebacf}
-[data-act="capsule"] .capsule-flag:before{content:"";width:16px;height:16px;border-radius:50%;background:white}
-[data-act="capsule"][aria-checked="true"] .capsule-flag{background:#2364ef;justify-content:flex-end}
+#modal .ux-option[data-act=capsule] i{background:#efeaff;color:#7951e0}

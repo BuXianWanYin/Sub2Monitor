@@ -38,7 +38,7 @@ verify_app() {
   [[ "$platform" == 2 || "$platform" == IOS ]] || fail 'Not an iOS device Mach-O.'
   [[ "$commands" != *LC_CODE_SIGNATURE* ]] || fail 'Signed executable.'
   bash ci/verify-ios-widget.sh "$app" iphoneos
-  for asset in app.js surface.css interaction.css summary-ice.svg summary-emerald.svg; do
+  for asset in index.html app.js styles.css layout.css prism.css surface.css interaction.css billing-picker.css manage.css alerts-ux.css ux.css summary-ice.svg summary-emerald.svg; do
     [[ -s "dist/$asset" ]] && cmp "dist/$asset" "$app/public/$asset" || fail "Stale or missing $asset."
   done
 }

@@ -30,18 +30,18 @@ export function widgetPanel({apple,state,chosen,preview,ready,busy,refreshing=fa
   const choices=apple?'':'<div class="mw-interval" role="group" aria-label="后台采样间隔">'+
     [10,30,60].map(n=>'<button type="button" data-act="mw-interval" data-seconds="'+n+'" aria-pressed="'+(chosen===n)+'"'+disabled+'>'+n+' 秒</button>').join('')+'</div>'
   const action=(id,title,style,dis=false)=>'<button type="button" class="big '+style+'" data-act="'+id+'"'+(dis?' disabled':disabled)+'>'+title+'</button>'
-  return '<section class="mw-control" id="mw-control"><div class="mw-pane">'+
+  const controls='<div class="mw-pane">'+
     '<div class="mw-head"><strong>'+caption+'</strong><span class="mw-state'+(running?' mw-on':'')+'">'+stateText+'</span></div>'+
     choices+'<p>'+(apple?'锁屏仅显示全站概况，应用挂起后暂停采样。':
       (running?'当前后台间隔 '+interval+' 秒。':'')+'息屏或省电时改为 60 秒。')+'</p>'+
     (running?'<div class="mw-buttons">'+action('mw-stop',stop,'soft')+(!apple&&interval!==chosen?action('mw-start','应用间隔','primary',locked):'')+'</div>':
     action('mw-start',start,'primary',locked||!supported||!state.ready))+
-    (locked?'<p>'+(preview?'请先退出演示':'请先登录并启用站点')+'</p>':'')+'</div>'+
-    '<div class="mw-pane"><div class="mw-head"><strong>桌面小组件</strong>'+action('mw-refresh',refreshing?'采样中…':'立即刷新','soft',locked)+'</div>'+
-    (!apple&&!preview&&!running?'<p>不必开启高频刷新。配置独立授权后，点桌面刷新箭头即可取数。</p>':'')+
-    (!preview?action('mw-access','桌面原地刷新授权','soft',locked):'')+
-    (notice?'<p class="mw-help" role="status">'+notice+'</p>':'')+
+    (locked?'<p>'+(preview?'请先退出演示':'请先登录并启用站点')+'</p>':'')+'</div>'
+  return '<section class="mw-control" id="mw-control"><div class="mw-pane"><div class="mw-head"><strong>桌面小组件</strong>'+action('mw-refresh',refreshing?'采样中…':'立即刷新','soft',locked)+'</div>'+
+    (!apple&&!preview&&!running?'<p>授权后可原地刷新，不必开启高频刷新。</p>':'')+
+    (!preview?action('mw-access','原地刷新授权','soft',locked):'')+
+    (notice?'<p class="mw-help" role="status">'+notice+'</p>':'')+'</div>'+controls+
     '<details class="more-info"><summary>添加与编辑小组件</summary><p>'+hint+'</p>'+
-    '<p>组件可单独关闭消费显示，主面板隐藏金额时所有组件都不显示。</p><p>'+cadence+'</p></details></div>'+
+    '<p>主面板隐藏金额时，组件也会隐藏。</p><p>'+cadence+'</p></details>'+
     '<p class="mw-result" role="status"></p></section>'
 }

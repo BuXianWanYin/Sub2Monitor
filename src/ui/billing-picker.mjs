@@ -28,9 +28,9 @@ export function billingEstimate(site, frame, id, text, now = Date.now()) {
 }
 
 export async function showBillingPicker({site, call, open, head, btn, esc, modal, frame, costs}) {
-  open(head(site.name + ' · 分组折算') +
+  open(head(site.name + ' · 费用折算') +
     '<div class="panel bp" data-id="' + esc(site.id) + '">' +
-    '<div class="bp-field"><span id="bpTitle">计费分组</span>' +
+    '<div class="bp-field"><span id="bpTitle">服务端分组</span>' +
     '<input type="hidden" id="costGroup">' +
     '<button type="button" class="bp-trigger" aria-labelledby="bpTitle bpName bpRate" aria-controls="bpList" aria-expanded="false" aria-haspopup="listbox" disabled>' +
     '<span id="bpName">正在读取分组…</span><span class="bp-rate" id="bpRate" hidden></span><i aria-hidden="true"></i></button>' +
@@ -46,7 +46,7 @@ export async function showBillingPicker({site, call, open, head, btn, esc, modal
     '<p id="bpHint"></p><div class="actions">' +
     (site.billingGroup ? btn('clear-cost-rule','取消折算',null,'big soft') : '') +
     '<div class="grow"></div>' + btn('detail','返回',null,'big soft') +
-    btn('save-cost-rule','保存',null,'big primary') + '</div></div>')
+    btn('save-cost-rule','保存折算',null,'big primary') + '</div></div>')
 
   const panel = modal.querySelector('.bp')
   const get = selector => panel.querySelector(selector)
@@ -71,7 +71,7 @@ export async function showBillingPicker({site, call, open, head, btn, esc, modal
       if (b.textContent !== next) b.textContent = next
     })
     const hint = text && !validFactor(text) ? '请输入大于 0 且不超过 1 的系数。'
-      : visible && chosen && !quote ? '保存后读取该组实扣。' : '仅调整显示，不改变后台扣费。'
+      : visible && chosen && !quote ? '保存后读取该组实扣。' : '仅本机折算'
     if (get('#bpHint').textContent !== hint) get('#bpHint').textContent = hint
   }
   panel.addEventListener('bill-change',quoteOnly)

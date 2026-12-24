@@ -200,7 +200,7 @@ jobs:
           "$tools/apksigner" verify --verbose "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           grep -F "package: name='app.sub2monitor.mobile'" "$RUNNER_TEMP/badging.txt"
-          for asset in app.js surface.css interaction.css summary-ice.svg summary-emerald.svg; do
+          for asset in index.html app.js surface.css interaction.css measure.css manage.css alerts-ux.css ux.css billing-picker.css widget-picker.css summary-ice.svg summary-emerald.svg; do
             unzip -p "$apk" "assets/public/$asset" | cmp - "dist/$asset"
           done
       # Only a signed public binary is staged here. No signing material in CI.

@@ -21,7 +21,7 @@ const html=(await readFile('src/ui/index.html','utf8'))
 if(!html.includes("manifest-src 'self'")||!html.includes('connect-src \'self\' https:'))throw Error('Web CSP mismatch')
 put('/','text/html; charset=utf-8',html)
 put('/app.js','application/javascript; charset=utf-8',app.outputFiles[0].text)
-for(const f of ['styles','board','layout','glass-select','widget-picker','stations','ocean','prism','surface','measure','error-options','interaction','billing-picker'])put('/'+f+'.css','text/css; charset=utf-8', await readFile('src/ui/'+f+'.css','utf8'))
+for(const f of ['styles','board','layout','glass-select','widget-picker','stations','ocean','prism','surface','measure','error-options','interaction','billing-picker','manage','alerts-ux','ux'])put('/'+f+'.css','text/css; charset=utf-8', await readFile('src/ui/'+f+'.css','utf8'))
 const icon=await readFile('assets/icon.svg','utf8')
 const icons=[180,192,512].map(n=>{
  const src=n===180?'/icon.png':'/icon-'+n+'.png'

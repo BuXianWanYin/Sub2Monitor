@@ -36,3 +36,13 @@ section{max-height:129px;overflow-y:auto;overscroll-behavior:contain;scrollbar-w
 @media(max-width:340px){.item{gap:5px}.item strong{max-width:48px}.item .copy{width:49px}.item .body b{font-size:12px}}
 
 .item span[data-code^="4"],.item span[data-code^="5"]{background:#e8eef6;color:#50627c}
+
+header .open{margin:0;background:#e3edff;color:#175bdd;font:600 12px/1 "Microsoft YaHei UI",sans-serif;width:auto;padding:0 7px}
+header .open:hover{background:#d0e2ff}
+header{gap:6px}
+header b,header span,header button{white-space:nowrap;flex:none}
+header #accounts:empty{display:none}
+.item span[data-code="429"]{color:#ab5009;background:#ffedd9}
+.item span[data-code="529"]{color:#6b32cb;background:#ebe4ff}
+@media(max-width:360px){header #time{display:none}header .open{margin-left:auto}}
+@media(max-width:307px){header:has(#accounts:not(:empty)) b{display:none}}

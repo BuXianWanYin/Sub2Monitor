@@ -17,16 +17,16 @@ const add=(parent,tag,css,label)=>{
 }
 function mount(cards,entry){
  const row=add(cards,'article','glass pool-card')
+ row.id='pool-'+entry.key
  row.dataset.id=entry.site.id
  const head=add(row,'div','pg-head')
- const name=add(head,'button','pg-name')
+ const identity=add(head,'div','pg-identity')
+ const name=add(identity,'button','pg-name')
  add(name,'i','pg-dot')
  const alias=add(name,'b','')
- const role=add(head,'span','pg-role')
- const state=add(head,'small','pg-state')
- add(head,'span','grow')
- const tokens=add(head,'span','pg-tokens')
- const free=add(head,'span','pg-extra')
+ const role=add(identity,'span','pg-role')
+ const state=add(identity,'small','pg-state')
+ const errors=add(head,'div','pg-errors')
  const fold=add(head,'button','pg-fold')
  const more=add(head,'button','pg-more','•••')
  more.dataset.act='detail'
@@ -47,17 +47,15 @@ function mount(cards,entry){
  chart.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();more.click()}}
  const metrics=add(row,'div','pg-metrics')
  for(const k of ['cpu','ram','sla','ttft'])field(metrics,k,k.toUpperCase())
- const errors=add(row,'div','pg-errors')
- const period=add(errors,'small','')
  const charges=add(row,'div','pg-money')
  field(charges,'today','今日');field(charges,'total','累计');field(charges,'tokens','Token')
- return {row,name,role,alias,state,free,tokens,fold,more,min,fields,chart,errors,period,charges}
+ return {row,head,name,role,alias,state,fold,more,min,fields,chart,errors,charges}
 }
 function update(ref,e,opts){
  const {site,frame,children=[],pools=[],role,bill,parent,show,shared}=e
- const {row,name,alias,state,free,tokens,fold,more,min,fields,chart,errors,charges,period}=ref
- const f=frame||{},front=role==='front',which=front?'前端':parent?'号池':role==='pool'?'后端':'独立'
- const valid=readable(frame),capacity=e.capacity?poolCapacity(e.capacity):null
+ const {row,head,name,alias,state,fold,more,min,fields,chart,errors,charges}=ref
+ const f=frame||{},front=role==='front'
+ const capacity=e.capacity?poolCapacity(e.capacity):null
  const avail=capacity?capacity.available:f.available,need=capacity?capacity.need:e.need
  const delta=Number.isFinite(avail)&&Number.isFinite(need)?avail-need:null
  const stamp=t=>t?new Date(t).toTimeString().slice(0,8):'待同步'
@@ -65,10 +63,11 @@ function update(ref,e,opts){
  const type=parent?'child':front?'front':'solo'
  const color=/^#[0-9a-f]{6}$/i.test(site.color)?site.color:'#167aff'
  const status=health(site,frame)
- const tag=shared?'共享':which
- const badge=parent?parent.name:front?(status||'在线'):''
- const codeKey=slots.map(k=>slotCode(k)+'/'+hot(slotCode(k),f['e'+k])).join()
- const signature=[e.key,type,color,site.name,site.starred,tag,status,badge,bill,show,count,online,avail,need,opts.minutes,opts.usage,opts.costs,codeKey,e.last,e.own,site.per].join('|')
+ const tag=parent?parent.name+(shared?' 共享号池':' 号池'):role==='pool'?'后端号池':''
+ const codeKey=slots.map(slotCode).join()
+ const alarms=slots.map(k=>hot(slotCode(k),f['e'+k])).join()
+ const linked=show?children.map(child=>row.id+':'+child.site.id).join(' '):''
+ const signature=[e.key,type,color,site.name,site.starred,tag,status,bill,show,linked,count,online,avail,need,opts.minutes,opts.usage,opts.costs,codeKey,alarms,e.last,e.own,site.per].join('|')
  if(ref.signature===signature&&ref.frame===frame&&ref.graph===e.chart)return
  ref.signature=signature;ref.frame=frame
  row.dataset.kind=type
@@ -77,35 +76,41 @@ function update(ref,e,opts){
  set(alias,(site.starred?'★ ':'')+site.name)
  set(ref.role,tag)
  ref.role.dataset.shared=String(!!shared)
- set(state,parent&&status?status:badge||status)
- state.classList.toggle('pg-warn',!!status)
- tip(state,parent?'所属前端：'+parent.name:status||'最近采样 '+stamp(f.at))
+ ref.role.hidden=!tag
+ tip(ref.role,tag)
+ state.hidden=!status
+ set(state,status)
+ tip(state,status+' · '+stamp(f.at))
  tip(more,'查看 '+site.name+' 详情');more.setAttribute('aria-label',more.title)
- name.dataset.act=count?'pool-fold':'detail'
- fold.dataset.act=count?'pool-fold':'pool-settings'
- fold.hidden=!front
- const action=show?'收起':'展开'
- set(fold,count?action+' '+count+' 个号池'+(online<count?' · '+online+' 在线':''):'关联号池')
- fold.classList.toggle('pg-offline',online<count)
- const description=count?action+' '+site.name+' 的 '+count+' 个关联号池':'设置 '+site.name+' 的关联号池'
- tip(fold,description);fold.setAttribute('aria-label',description)
- tip(name,count?description:more.title)
- if(count){
-  for(const button of [name,fold])button.setAttribute('aria-expanded',String(!!show))
+ // A front's own capacity is not a child card. Keep setup in the group editor.
+ const expandable=front&&count>0
+ name.dataset.act=expandable?'pool-fold':'detail'
+ fold.hidden=!expandable
+ if(expandable){
+  fold.dataset.act='pool-fold'
+  const action=show?'收起':'展开'
+  set(fold,action+' '+count+' 个号池')
+  fold.classList.toggle('pg-offline',online<count)
+  const description=action+' '+site.name+' 的 '+count+' 个关联号池 · '+online+' 在线'
+  tip(fold,description);fold.setAttribute('aria-label',description)
+  tip(name,description)
+  for(const button of [name,fold]){
+   button.setAttribute('aria-expanded',String(!!show))
+   if(linked)button.setAttribute('aria-controls',linked)
+   else button.removeAttribute('aria-controls')
+  }
  }else{
-  for(const button of [name,fold])button.removeAttribute('aria-expanded')
+  tip(name,more.title)
+  name.removeAttribute('aria-expanded')
+  name.removeAttribute('aria-controls')
+  for(const attr of ['data-act','aria-label','aria-expanded','aria-controls','title'])fold.removeAttribute(attr)
+  set(fold,'')
  }
- tokens.hidden=bill||!opts.usage
- set(tokens,tokens.hidden?'':'今日 Token '+short(f.tokens))
- tip(tokens,'今日 Token '+num(f.tokens))
- free.hidden=front||delta===null
- set(free,delta===null?'':delta<0?'缺 '+num(-delta):'余量 +'+num(delta))
- free.classList.toggle('pg-low',delta<0)
  const value=(k,v,title)=>{set(fields[k],v);tip(fields[k].parentNode,title)}
  value('users',num(f.users),'实时并发 '+num(f.users)+' · '+stamp(f.sampleAt||f.at))
  value('rpm',formatRPM(f.rpm),'RPM '+exactRPM(f.rpm)+' · '+stamp(f.statsAt))
  value('tpm',short(f.tpm),'TPM '+num(f.tpm)+' · '+stamp(f.statsAt))
- value('avail',num(avail),capacity?'按号池去重 · '+capacity.online+'/'+pools.length+' 在线'+(e.own?' · 含本站自有号池':''):'每号 '+site.per+' 并发')
+ value('avail',num(avail),(delta===null?'':(delta<0?'缺 '+num(-delta):'余量 +'+num(delta))+' · ')+(capacity?'按号池去重 · '+capacity.online+'/'+pools.length+' 在线'+(e.own?' · 含本站自有号池':''):'每号 '+site.per+' 并发'))
  set(min,' / '+num(need));fields.avail.classList.toggle('pg-low',delta<0)
  for(const k of ['cpu','ram']){
   const x=f[k]
@@ -125,9 +130,9 @@ function update(ref,e,opts){
   const token=e.key.replace(/[^a-z0-9_-]/gi,'-')
   chart.innerHTML=e.chart.replaceAll('fill'+site.id,'fill-'+token)
  }
- set(period,'近 '+range)
+ tip(errors,'近 '+range)
  if(ref.codeKey!==codeKey){
-  ref.codeKey=codeKey;errors.replaceChildren(period)
+  ref.codeKey=codeKey;errors.replaceChildren()
   ref.chips=slots.map(k=>{
    const b=add(errors,'button','pg-chip')
    b.dataset.act='related';b.dataset.code=String(slotCode(k))
@@ -139,8 +144,14 @@ function update(ref,e,opts){
   const code=slotCode(k),v=f.minutes===opts.minutes?f['e'+k]:null,b=ref.chips[i]
   set(b,v>=10000?short(v):num(v))
   b.parentNode.dataset.alarm=String(hot(code,v))
-  tip(b.parentNode,site.name+' · '+code+' × '+num(v)+' · 筛选告警')
+  tip(b.parentNode,site.name+' · 近 '+range+' · '+code+' × '+num(v)+' · 筛选告警')
+  b.parentNode.setAttribute('aria-label',b.parentNode.title)
  })
+ // Keep the four usual counts next to the site. More codes or unusually wide
+ // labels get a dedicated line in the heading, never below the plot.
+ const wide=slots.length>4||site.name.length>8||tag.length>11||!!status||
+  ref.chips.reduce((sum,b)=>sum+b.textContent.length,0)>12
+ head.classList.toggle('pg-wrap',wide)
  charges.hidden=!bill||!opts.usage
  for(const k of ['today','total','tokens']){
   const v=charges.hidden?'':k==='tokens'?short(f.tokens):opts.amt(f[k])
@@ -156,12 +167,17 @@ export function renderPools(cards,items,opts){
  const visible=new Set(items.map(x=>x.key))
  for(const [key,ref] of refs)if(!visible.has(key)){ref.row.remove();refs.delete(key)}
  const focused=document.activeElement
+ let reflow=false
  items.forEach((e,i)=>{
   let ref=refs.get(e.key)
   if(!ref){ref=mount(cards,e);refs.set(e.key,ref)}
   const node=cards.children[i]
   if(node!==ref.row)cards.insertBefore(ref.row,node||null)
+  const wrapped=ref.head.classList.contains('pg-wrap')
   update(ref,e,opts)
+  // Transient health messages can move all codes onto a second line.
+  if(wrapped!==ref.head.classList.contains('pg-wrap'))reflow=true
  })
  if(focused!==document.activeElement&&cards.contains(focused))focused.focus({preventScroll:true})
+ return reflow
 }

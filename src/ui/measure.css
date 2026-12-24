@@ -1,11 +1,13 @@
 /* Reserve the scrollbar inside the existing 7px outside gutter. With overlay
    scrollbars, no space is subtracted. Content width is stable in both cases. */
-#app.prismatic #cards:is(.board-prism,.board-prism-compact){
+#app.prismatic #cards:is(.board-prism,.board-prism-compact),
+body:not(.web) #app.prismatic #cards.board-pools{
  scrollbar-width:auto;scrollbar-color:auto;
  --spare:calc(var(--shell-inset,7px) - var(--cards-gutter,0px));
  padding-right:max(0px,var(--spare));margin-right:min(0px,var(--spare))
 }
-#app.prismatic.right-pane #cards:is(.board-prism,.board-prism-compact){
+#app.prismatic.right-pane #cards:is(.board-prism,.board-prism-compact),
+body:not(.web) #app.prismatic.right-pane #cards.board-pools{
  padding-right:0;margin-right:calc(0px - min(6px,var(--cards-gutter,0px)))
 }
 #app.prismatic #cards::-webkit-scrollbar{width:6px}

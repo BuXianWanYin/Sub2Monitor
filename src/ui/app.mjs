@@ -7,7 +7,8 @@ import {expandFrame} from '../core/frame-delta.mjs'
 import {billingDay} from '../core/group-cost.mjs'
 import {choices,setChoices,widgetOptions,slots,slotCode,projectErrors,hot,codeName,codesForRequest,popupItems,errorOptions} from './error-options.mjs'
 import {renderPrism} from './prism.mjs'
-import {groupKey,topology,snapshot,projection,groupTotals,groupBoard,configureGroups} from './pool-groups.mjs'
+import {groupKey,topology,snapshot,projection,groupTotals,groupBoard} from './pool-groups.mjs'
+import {managerUI,mergeManagement} from './manage.mjs'
 import {renderPools} from './pool-cards.mjs'
 import {renderStations} from './stations.mjs'
 import {mark,buildSummary,textValue,bindReadings} from './ocean.mjs'
@@ -34,6 +35,11 @@ const host=web?null:window.sub2
 prepareDialog(modal,app)
 const palette=['#00b978','#087dff','#9843ff','#ef8b20','#ee5776','#008ca8']
 const paths={
+ network:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4m-6 4v-4h12v4',
+ layers:'M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
+ screen:'M3 4h18v13H3zM12 17v4m-4 0h8',wallet:'M20 9V6H4a2 2 0 0 1 0-4h13v4M2 4v15a2 2 0 0 0 2 2h16v-5m2-6h-6v6h6z',
+ pause:'M9 6v12M15 6v12',resume:'M7 5v14l12-7z',sort:'M8 3v18m-4-4 4 4 4-4m4 4V3m-4 4 4-4 4 4',
+ info:'M12 11v6m0-10v.5M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
  copy:'M8 8h12v13H8zM4 16H3V3h12v2',
  add:'M12 5v14M5 12h14', x:'M6 6l12 12M6 18L18 6', arrow:'M6 9l6 6 6-6', back:'M15 5l-7 7 7 7',
  sliders:'M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -107,14 +113,20 @@ function saveGroups(next){
  groupMap=next;updateFlags();groupFilter='';selectedStation=''
  return true
 }
-function editGroups(){
+const management=managerUI({esc,icon,head,btn,open,modal})
+function editGroups(billing=false,fromBill=false){
  if(!sites.length)return siteList()
- configureGroups({sites,map:groupMap,open,head,esc,btn,save(next){
-  if(!saveGroups(next))return false
-  view={...view,...defaults(),layout:'pools'}
-  if(!preview)saveView()
-  dismiss();cards.scrollTop=0;draw();inform('已保存分组，点击前端名称展开号池')
-  return true
+ const back=fromBill?()=>{bills();modal.querySelector('[data-act=billing-settings]')?.focus()}:null
+ management.editor({sites,map:groupMap,rows,amt,billing,preview,back,cancel:back||(()=>siteList()),save(draft){
+  const {next,error}=mergeManagement(sites,groupMap,draft,billing)
+  if(error)return error
+  if(!saveGroups(next))return '本机保存失败，原设置未变。'
+  if(!billing){
+   view={...view,...defaults(),layout:'pools'}
+   if(!preview)saveView()
+   cards.scrollTop=0
+  }
+  dismiss();draw();inform((billing?'已保存计费范围':'已保存号池归属')+(preview?' · 仅本次演示有效':''))
  }})
 }
 function poolScope(id){return new Set(active().filter(s=>s.id===id||groupMap.get(s.id)?.parents.includes(id)).map(s=>s.id))}
@@ -194,20 +206,20 @@ setChoices(pref('error-options-v1',null))
 let alertRevision=0
 const selectedCodes=()=>codesForRequest(!!host&&popupDelay>=0)
 const contentCodes=()=>choices.pair.join(' / ')
-function editErrors(tab='pair'){
- errorOptions({open,head,modal,host,dismiss,inform,icon,apply:config=>{
+function editErrors(tab='pair',back=null){
+ errorOptions({open:html=>alertPage(html,back),head,modal,host,dismiss:back||dismiss,apply:config=>{
   const old=choices, changed=old.pair.join()!==config.pair.join()
   const queryChanged=old.list.join()!==config.list.join()||changed||old.popup.join()!==config.popup.join()
   setChoices(config);persist('error-options-v1',choices)
   if(queryChanged)alertRevision++
-  kind=tab==='list'?'selected':'all'
-  if(tab==='list'){selectedStation='';groupFilter=''}
+  if(tab==='list'&&!back)kind='selected'
+  else if(/^\d{3}$/.test(kind)&&!choices.pair.includes(+kind)&&!choices.list.includes(+kind))kind='all'
   if(changed&&/^e(?:429|529|x[0-9]+)$/.test(view.sort)){view.sort='';saveView()}
   for(const s of active()){
    const r=dataFor(s),feed=r.feed
    r.frame=projectErrors(r.frame)
    if(queryChanged){
-    feed.due=0;feed.checked=false;feed.emptyResult=false
+    feed.due=0;feed.checked=preview;feed.emptyResult=false
     feed.rollup=null;feed.rows=feed.rows.filter(x=>!x.aggregate)
     if(feed.notice)feed.notice.loaded=false
    }
@@ -218,7 +230,8 @@ function editErrors(tab='pair'){
    tick()
    for(const site of active())fetchLog(site,dataFor(site),true)
   }
-  inform('错误码设置已应用')
+  if(back)back();else dismiss()
+  inform('已保存错误码规则')
  }},tab)
 }
 function countText(t){
@@ -245,11 +258,20 @@ function sizePoolRows(height){
  if(!cards.classList.contains('board-pools')||height<=0)return
  const n=cards.childElementCount
  if(!n)return
- const per=Math.max(0,(height-6*(n-1))/n)
- const density=per<166?'dense':per<245?'compact':'full'
+ // Measure only the intrinsic text rows: no chart height, margins or
+ // padding that change with density. This also counts wrapped chips, shared
+ // children and just the bills that are actually on screen.
+ let fixed=6*(n-1)
+ for(const row of cards.querySelectorAll('.pg-head,.pg-kpis,.pg-metrics,.pg-money:not([hidden])')){
+  fixed+=row.getBoundingClientRect().height
+ }
+ const room=(height-fixed)/n
+ const density=room<60?'dense':room<130?'compact':'full'
  if(cards.dataset.density!==density)cards.dataset.density=density
- const px=per.toFixed(2)+'px'
- if(cards.style.getPropertyValue('--pool-slot')!==px)cards.style.setProperty('--pool-slot',px)
+ // 30px minimum plot + 16px dense spacing. By default give a folded
+ // chart ~130px and an expanded one ~46px, then let the divider override.
+ const inline=!!cards.querySelector('[data-kind="child"]')
+ return {minimum:Math.ceil(fixed+46*n),preferred:Math.ceil(fixed+(inline?73:176)*n)}
 }
 function resizeFeed(){
  const isPrism=prismLayout(view.layout)
@@ -276,20 +298,14 @@ function resizeFeed(){
  const minPanel=isPrism&&feedWidth<=435?168:127
  // When the whole board fits at the tightest density, do not let the
  // divider clip the last line of a card. Long lists remain scrollable.
- const grouped=view.layout==='pools'&&visible>0&&!side
- const narrow=cards.clientWidth<478
- const reserve=grouped?visible*((host?118:146)+(narrow?39:0)+Math.max(0,Math.ceil(slots.length/(narrow?3:5))-1)*(host?24:39))+
-  (visible-1)*6+(usageOpen?Math.min(visible,scope().billing.length)*20:0):0
+ const sizing=view.layout==='pools'&&!side&&sizePoolRows(cards.clientHeight)
+ const reserve=sizing?.minimum||0
  const floor=reserve>0&&reserve+minPanel<=available?reserve:isPrism?104:144
  const ceiling=Math.max(127,available-floor)
  const short=!side&&openFeed&&!customHeight&&area<349
  const expanded=openFeed&&!short&&!panel.hidden
  let suggested=view.layout==='stations'?Math.min(249,Math.max(140,area-38-Math.min(4,visible)*(usageOpen?105:86))):Math.min(260,Math.max(173,area-3*166-12))
- if(view.layout==='pools'&&visible&&!side&&!customHeight){
-  // Reserve a legible trend and both metric rows before growing the feed.
-  const target=usageOpen?260:222
-  suggested=Math.min(300,Math.max(minPanel,available-visible*target-(visible-1)*6))
- }
+ if(sizing&&!customHeight)suggested=Math.max(minPanel,available-sizing.preferred)
  if(chosen&&!side&&!customHeight){
   const plot=first.querySelector('.pr-plot')
   const height=first.getBoundingClientRect().height
@@ -346,11 +362,12 @@ handle.addEventListener('keydown',e=>{
   persist('feed-height',customHeight);resizeFeed()
  }
 })
-import {eventView} from './event-patch.mjs'
+import {eventView,patchEvents} from './event-patch.mjs'
 import {createEventWindow} from './virtual-events.mjs'
 const visibleEvents=createEventWindow(scroll,targets=>{pendingCopy=targets})
 function paintLogs(reset=false){
  if(!dashboardVisible)return
+ modal.querySelector('#alertRecords')?.refresh()
  const selected=active().find(s=>s.id===selectedStation)
  if(!selected)selectedStation=''
  const hidePanel=locked||active().length===0
@@ -378,8 +395,8 @@ function paintLogs(reset=false){
  const warnings=chosen.filter(r=>r.feed.issue)
  $('#feedInfo').classList.toggle('attention',warnings.length>0)
  const info=$('#feedInfo')
- if(!info.firstChild)info.innerHTML=icon('bell',21)
- const description='告警来源 · '+range(rangeMin)+' · '+countText(t)
+ if(!info.firstChild){info.innerHTML=icon('bell',21);info.setAttribute('aria-label','查看告警记录与统计')}
+ const description='查看告警记录与统计 · '+range(rangeMin)+' · '+countText(t)
  if(info.title!==description)info.title=description
  const pick=$('#error-list')
  const direct=/^\d{3}$/.test(kind)
@@ -455,7 +472,7 @@ function loadDemoRows(s,r){
 async function fetchLog(s,r,manual=false){
  const feed=r.feed
  const desktopNotify=host&&popupDelay>=0
- if(preview||(!desktopNotify&&(!openFeed||panel.classList.contains('short')||document.hidden))||feed.loading||r.halt||!readable(r.frame)||!s.enabled||(!manual&&feed.due>Date.now()))return
+ if(preview||(!desktopNotify&&!modal.querySelector('#alertRecords')&&(!openFeed||panel.classList.contains('short')||document.hidden))||feed.loading||r.halt||!readable(r.frame)||!s.enabled||(!manual&&feed.due>Date.now()))return
  feed.loading=true
  const gen=epoch,startedFrame=r.frame,revision=alertRevision
  feed.due=Date.now()+Math.max(30,s.interval)*1000
@@ -557,6 +574,107 @@ async function copyAccount(button,target){
 }
 
 
+// The dialog filters a separate view of the same bounded feed. It never
+// changes the dashboard's filter, trend period or notification preferences.
+function alertPage(content,back){
+ open(content)
+ if(back){
+  const h=modal.querySelector('.section-head')
+  h.querySelector('[data-act=settings-back]')?.remove()
+  h.insertAdjacentHTML('afterbegin',btn('alert-back','返回','back'))
+  h.firstElementChild.onclick=back
+ }
+}
+function alertStats(stations,back){
+ const t=totals(stations,rangeMin,true)
+ alertPage(head('告警统计')+'<div class="ax"><h3>近 '+range(rangeMin)+' · 卡片常显</h3><div class="ax-totals">'+
+  slots.map(k=>'<div><span>'+slotCode(k)+' · '+codeName(slotCode(k))+'</span><b>'+num(t['e'+k])+'</b><small>'+coverageText(t,k)+'</small></div>').join('')+
+  '</div><h3>明细来源</h3><div class="panel">'+stations.map(({site:s,feed:f})=>'<div class="ax-line"><b>'+esc(s.name)+'</b><span class="'+(f.issue?'bad':'')+'">'+esc(preview?'模拟记录':f.issue||(!f.checked?'等待同步':f.limited?'已取最新 50 条':f.emptyResult?'暂无匹配明细':'已同步'))+'</span></div>').join('')+'</div>'+
+  help('统计范围与告警规则','<p>统计跟随趋势范围，在线站点数据不全时显示 —。没有明细时，仅在统计上升时提醒。</p>'+
+  '<p>每站每次最多读取近 1 小时的 50 条明细。列表最多展示 150 条，条数不等于统计总数。</p>'+
+  '<p>容量不足：可用账号低于最低值。并发突增：1 分钟内增长至少 30% 且增加至少 100。</p>')+'</div>',back)
+}
+const alertLabel=e=>typeof e.code==='string'||e.aggregate?e.label:codeName(e.code)
+const alertBadge=code=>'<span class="ax-badge" data-code="'+esc(code)+'">'+esc(code)+'</span>'
+function alertDetails(e,back){
+ const parents=groupMap.get(e.site.id)?.parents||[]
+ const origin=parents.map(id=>sites.find(s=>s.id===id)?.name).filter(Boolean).join(' / ')
+ const type=e.aggregate?'统计快照':typeof e.code==='string'?'本机检测':'上游请求'
+ alertPage(head('告警详情')+'<div class="ax"><div class="panel"><div class="ax-line"><b>'+esc(e.site.name)+'</b>'+alertBadge(e.code)+'<span>'+clock(e.at)+'</span></div>'+
+  '<b>'+esc(alertLabel(e))+'</b><p>'+type+(origin?' · 所属前端 '+esc(origin):'')+'</p></div>'+
+  (e.account?'<h3>完整账号名称</h3><strong class="panel" id="accountCaption">'+esc(e.account)+'</strong>':'')+
+  '<div class="actions"><span data-id="'+esc(e.site.id)+'">'+btn('detail','查看站点',null,'ax-link')+'</span><div class="grow"></div>'+
+  (e.account?btn('copy-full','复制完整名称','copy','big primary',true):'')+'</div></div>',back)
+ if(e.account)fullCopyTargets.set(modal.querySelector('[data-act=copy-full]'),{name:e.account,copyRef:e.copyRef})
+}
+function alertRecords(filter={site:'',minutes:60,code:'all'},focus=''){
+ const groups=web?[]:scope().traffic.filter(s=>groupMap.get(s.id)?.role==='front')
+ const list=[['','全部站点'],...groups.map(s=>['group:'+s.id,s.name+' · 含关联号池']),...active().map(s=>[s.id,s.name])]
+ const codes=[['all','全部'],...choices.list.map(c=>[String(c),c]),['local','并发 / 容量']]
+ if(!codes.some(([c])=>c===filter.code))filter.code='all'
+ open(head('告警记录')+'<div class="ax" id="alertRecords"><div class="ax-select">'+selectHTML('axSite',list,filter.site,'筛选站点')+
+  selectHTML('axTime',[5,15,30,60].map(m=>[m,'最近 '+range(m)]),filter.minutes,'记录时间')+'</div>'+
+  '<div class="ax-chips">'+codes.map(([c,n])=>'<button data-ax-code="'+c+'">'+n+'</button>').join('')+'</div>'+
+  '<div class="ax-line"><b id="axCount"></b>'+btn('ax-stats','查看统计','pulse','ax-link',true)+'</div>'+
+  '<div id="axList"></div><div class="ax-line">'+btn('ax-reset','重置筛选','sliders','ax-link',true)+btn('ax-rules','设置错误码',null,'big soft')+'</div></div>')
+ const pane=$('#alertRecords'),box=$('#axList')
+ const selected=()=>{
+  const id=filter.site
+  const ids=id.startsWith('group:')?poolScope(id.slice(6)):new Set([id])
+  return feedRows().filter(x=>!id||ids.has(x.site.id))
+ }
+ let state=null,events=[]
+ function refresh(reset=false){
+  const rows=selected(),now=Date.now()
+  events=filteredRows(rows,'',filter.code,now,choices.list).filter(e=>e.at>=now-filter.minutes*60000)
+  const issue=filter.code!=='local'&&rows.some(x=>x.feed.issue)
+  $('#axCount').textContent='最近告警 · '+events.length+' 条'+(issue?' · 同步异常':'')
+  const msg=issue?'同步异常，请查看统计':!preview&&filter.code!=='local'&&rows.some(x=>!x.feed.checked)?'正在同步告警…':'暂无匹配记录'
+  state=patchEvents(box,state,events,msg,reset,()=>false,(e,index)=>{
+   const el=document.createElement('div')
+   el.className='ax-row'
+   el.dataset.event=e.site.id+'-'+e.code+'-'+e.id
+   el.innerHTML='<button class="ax-event" data-act="ax-view"><i style="background:'+esc(e.site.color)+'"></i><span><b>'+esc(e.site.name)+'</b>'+alertBadge(e.code)+'<strong>'+esc(alertLabel(e))+'</strong></span>'+
+    '<small>'+clock(e.at)+(e.account?' · '+esc(e.account):e.aggregate?' · 统计快照':'')+'</small></button>'+
+    (e.account?'<button data-key="'+index+'" class="ax-copy" data-act="ax-copy" title="复制完整账号名称">'+icon('copy',14)+'复制</button>':'')
+   return el
+  })
+  for(const b of pane.querySelectorAll('[data-ax-code]'))b.setAttribute('aria-pressed',String(b.dataset.axCode===filter.code))
+ }
+ pane.refresh=refresh
+ pane.onchange=()=>{
+  filter.site=$('#axSite').value;filter.minutes=Number($('#axTime').value);refresh(true)
+ }
+ function returnTo(b){
+  const offset=box.scrollTop,key=b.closest('[data-event]')?.dataset.event
+  return ()=>{
+   alertRecords(filter)
+   $('#axList').scrollTop=offset
+   const scope=key?[...$('#axList').children].find(el=>el.dataset.event===key):modal
+   scope?.querySelector('[data-act="'+b.dataset.act+'"]')?.focus({preventScroll:true})
+  }
+ }
+ pane.onclick=e=>{
+  const b=e.target.closest('button')
+  if(!b)return
+  const a=b.dataset.act
+  if(b.dataset.axCode){filter.code=b.dataset.axCode;refresh(true)}
+  if(a==='ax-reset')alertRecords(undefined,a)
+  if(a==='ax-stats')alertStats(selected(),returnTo(b))
+  if(a==='ax-rules')editErrors('list',returnTo(b))
+  if(a==='ax-copy')copyAccount(b,state.targets[Number(b.dataset.key)])
+  if(a==='ax-view')alertDetails(events[Array.prototype.indexOf.call(box.children,b.parentElement)],returnTo(b))
+ }
+ if(host){
+  const h=modal.querySelector('.section-head')
+  h.lastElementChild.insertAdjacentHTML('beforebegin',btn('ax-popup','通知设置','bell','ax-link',true))
+  h.querySelector('[data-act=ax-popup]').onclick=()=>popupOptions(()=>alertRecords(filter,'ax-popup'))
+ }
+ refresh()
+ if(focus)modal.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true})
+ for(const s of active())fetchLog(s,dataFor(s))
+}
+
 function logActions(a,b,found){
  if(a==='error-list'){editErrors('list')}
  else if(a==='feedToggle'){
@@ -574,25 +692,24 @@ function logActions(a,b,found){
   openListFor(found?.id||'',kind)
  }else if(a==='related'&&found){
   openListFor(found.id,b.dataset.code)
- }else if(a==='records'){
-  openListFor('')
+ }else if(a==='records'||a==='feedInfo'){
+  alertRecords()
  }else if(a==='show-account'){
   const target=pendingCopy[Number(b.dataset.key)]
   const name=target?.name
   if(!name)return true
   const el=b.closest('.event')
+  const event=lastSignature?.view?.events.find(x=>x.site.id+'-'+x.code+'-'+x.id===el.dataset.event&&x.account===name)
+  if(event){alertDetails(event);return true}
   const info=['.source','.tag','time'].map(k=>esc(el.querySelector(k)?.textContent)).join(' · ')
   open(head('上游账号')+'<div class="panel"><p>'+info+'</p><strong id="accountCaption">'+esc(name)+'</strong>'+btn('copy-full','复制账号名称','copy','big soft',true)+'</div>')
   fullCopyTargets.set(modal.querySelector('[data-act="copy-full"]'),target)
  }else if(a==='copy-alert'||a==='copy-full'){
   const target=a==='copy-full'?fullCopyTargets.get(b):pendingCopy[Number(b.dataset.key)]
   copyAccount(b,target)
- }else if(a==='feedInfo'||a==='logNote'){
-  const totalsNow=totals(feedRows(),rangeMin,true)
-  open(head('告警来源')+'<div class="panel"><b>近 '+range(rangeMin)+'　'+countText(totalsNow)+'</b>'+help('统计与告警规则','<p>总数取自站点统计，覆盖不全时显示 —。没有明细时仅在总数上升时提醒。</p>'+
-    '<p>每站每 30 秒读取近一小时最新 50 条，本次运行内保留。明细条数不等于总数。</p>'+
-    '<p>容量不足：可用低于最低值。并发突增：一分钟内增长至少 30% 且增加至少 100。</p>')+
-   active().map(s=>{const f=dataFor(s).feed;return '<p><b>'+esc(s.name)+'</b> · '+esc(preview?'模拟记录':f.issue||(!f.checked?'等待同步':f.limited?'已取得最新一页':f.emptyResult?'暂无匹配明细':'已同步'))+'</p>'}).join('')+'</div>')
+ }else if(a==='logNote'){
+  const ids=groupFilter?poolScope(groupFilter):null
+  alertStats(feedRows().filter(({site})=>(!ids||ids.has(site.id))&&(!selectedStation||site.id===selectedStation)))
  }else return false
  return true
 }
@@ -612,7 +729,6 @@ function displayTools(){
   btn('settings','设置','sliders')+(host?'<i class="sep"></i>'+btn('minimize',host.platform==='win32'?'最小化到任务栏':hasTray?'最小化到托盘':'最小化','minus')+btn('close',hasTray?'收起到托盘':'退出程序','x'):'')
   $('#refresh').innerHTML=icon('sync',14)+'刷新'
   $('#manage').innerHTML=icon('list',15)+'站点管理'
-  if(!web)$('#manage').insertAdjacentHTML('afterend','<button type="button" id="groupsBtn" data-act="pool-settings" title="前端、号池与计费设置">'+icon('sliders',14)+'分组</button>')
   toolbarCosts=costs
  }
  if(toolbarCosts!==costs){
@@ -620,12 +736,11 @@ function displayTools(){
   const p=toolbar.querySelector('[data-act=privacy]'),label=costs?'隐藏消费':'显示消费'
   p.title=label;p.setAttribute('aria-label',label);p.innerHTML=icon(costs?'eye':'closed')
  }
- if(!web)$('#groupsBtn').title='前端与号池分组 · 计费：'+(billable().map(s=>s.name).join('、')||'未选择')
  if(!web){
   const hidden=sites.filter(s=>!s.enabled).length
 
   const manage=$('#manage')
-  const label=hidden?'站点管理 · 已隐藏并暂停 '+hidden+' 个站点':'站点管理'
+  const label=hidden?'站点管理 · 暂停 '+hidden+' 个站点':'站点管理'
   manage.title=label
   manage.setAttribute('aria-label',label)
   manage.toggleAttribute('data-paused',hidden>0)
@@ -683,20 +798,24 @@ function billStatus(enabled){
  for(const key of ['#todayCost','#allCost'])if($(key).title!==hint)$(key).title=hint
 }
 function billRows(){
- return billable().map(s=>{
-  const f=dataFor(s).frame||{}
-  return '<div><b>'+esc(s.name)+'</b>　'+billStamp(s,f)+
-   (groupNotice(f)?'<p class="wait">'+esc(groupNotice(f))+'</p>':'')+
-   (s.billingGroup?costBreakdown(s,f):'<p>今日 '+amt(f.today)+'　累计 '+amt(f.total)+'</p>')+'</div>'
+ const accounts=billable()
+ const sum=!web&&scope().frontMode?groupTotals(sites,groupMap,rows):summarize(accounts,rows)
+ const pair=(a,b)=>'<div class="ux-pair"><span>今日消费<b>'+amt(a)+'</b></span><span>累计消费<b>'+amt(b)+'</b></span></div>'
+ return '<div class="ux-amounts">'+pair(sum.today,sum.total)+'</div>'+accounts.map(s=>{
+  const f=dataFor(s).frame||{},usable=readable(f)
+  return '<div class="panel ux-receipt"><div class="row"><b>'+esc(s.name)+'</b><div class="grow"></div><small>'+(usable?billStamp(s,f):'未连接 · 未计入')+'</small></div>'+
+   (groupNotice(f)?'<p class="wait">'+esc(groupNotice(f))+'</p>':'')+pair(usable?f.today:null,usable?f.total:null)+
+   (s.billingGroup&&usable?costBreakdown(s,f):'')+'</div>'
  }).join('')
 }
 function bills(){
- open(head('账单时间')+'<div class="panel" data-bill-rows>'+billRows()+'</div><p class="notice">分组取数为本机收到汇总的时间。</p>')
+ open(head('账单明细')+'<div data-bill-rows>'+billRows()+'</div>'+(!web&&sites.length?'<div class="actions">'+btn('billing-settings','计费范围','sliders','big soft',true)+'<div class="grow"></div>'+btn('dismiss','完成',null,'big primary')+'</div>':''))
 }
 // Open details must not keep displaying an expired price or mask a recovery.
 function syncBillDialog(){
  if(!modal.open)return
- modal.querySelector('.bp')?.dispatchEvent(new Event('bill-change'))
+ modal.querySelector('#manageBilling')?.dispatchEvent(new Event('bill-change'))
+  modal.querySelector('.bp')?.dispatchEvent(new Event('bill-change'))
  const panel=modal.querySelector('[data-bill-rows]')
  if(panel){
   const content=billRows()
@@ -708,6 +827,9 @@ function syncBillDialog(){
  const site=active().find(s=>s.id===detail.dataset.id)
  if(!site)return
  const f=dataFor(site).frame||{}
+ const readings=detail.querySelector('[data-detail-kpi]'),times=detail.querySelector('.ux-times')
+ if(readings)readings.innerHTML=detailMetrics(site,f)
+ if(times)times.innerHTML=detailTimes(f)
  const line=detail.querySelector('p[data-bill-detail]')
  if(line&&site.billingGroup){
   const content=costBreakdown(site,f)
@@ -911,18 +1033,18 @@ function showViews(){
  const sorts=Object.entries(sortKeys()).filter(([v])=>costs||!['today','total'].includes(v))
  open(head('布局与筛选')+'<div class="inputs view-options"><div class="view-tabs">'+Object.entries(modeNames).map(([key,title])=>
   '<button data-act="view-mode" data-mode="'+key+'" aria-pressed="'+(key===view.layout)+'">'+title+'</button>').join('')+'</div>'+
-  '<div class="pair"><label>查找站点<input type="search" id="findSite" placeholder="名称或分组" maxlength="48" value="'+esc(view.query)+'"></label>'+
-  '<label>站点分组'+selectHTML('selectGroup',[['','全部分组'],...groups.map(g=>[g,g])],view.group,'站点分组')+'</label></div>'+
+  '<div class="pair"><label>查找站点<input type="search" id="findSite" placeholder="名称或标签" maxlength="48" value="'+esc(view.query)+'"></label>'+
+  '<label>标签'+selectHTML('selectGroup',[['','全部标签'],...groups.map(g=>[g,g])],view.group,'站点标签')+'</label></div>'+
   '<div class="pair"><label>排序'+selectHTML('selectSort',sorts,view.sort,'排序')+'</label><label>方向'+selectHTML('sortDir',[['asc','升序'],['desc','降序']],view.ascending?'asc':'desc','方向')+'</label></div>'+
   '<div class="pair">'+check('starFilter','只看收藏',view.onlyStarred)+check('problemFilter','只看异常',view.problems)+check('firstProblem','异常优先',view.priority)+check('feedSide','宽屏右侧告警',view.side)+'</div></div>'+
-  '<p class="notice">筛选不影响汇总和告警</p>'+
+
   (preview?'<div class="row demo-size">演示站点'+[3,6,12,24].map(n=>'<button class="soft" data-act="demo-size" data-count="'+n+'">'+n+'</button>').join('')+'</div>':'')+
-  '<div class="actions">'+btn('view-reset','重置',null,'big soft')+'<div class="grow"></div>'+btn('view-apply','应用',null,'big primary')+'</div>')
+  '<div class="actions">'+btn('view-reset','重置',null,'big soft')+'<div class="grow"></div>'+btn('view-apply','应用布局',null,'big primary')+'</div>')
  $('#findSite').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing)$('#modal [data-act=view-apply]').click()})
 }
 function applyView(reset){
  const read=id=>$('#'+id).checked
- view=reset?{...defaults(),layout:'prism',sort:'',ascending:true,priority:false,side:true}:{
+ view=reset?{...defaults(),layout:!web&&scope().frontMode?'pools':'prism',sort:'',ascending:true,priority:false,side:true}:{
   layout:$('#modal [data-mode][aria-pressed=true]').dataset.mode,query:$('#findSite').value.trim(),group:$('#selectGroup').value,
   onlyStarred:read('starFilter'),problems:read('problemFilter'),priority:read('firstProblem'),side:read('feedSide'),
   sort:$('#selectSort').value,ascending:$('#sortDir').value==='asc',focus:''}
@@ -1138,7 +1260,7 @@ function showBoard(changed){
   }
   const first=!sites.length
   cards.innerHTML='<div class="glass empty"><div class="symbol">'+icon(locked?'power':'pulse',41)+'</div><h2>'+(locked?'暂时无法读取站点':first?'连接第一个站点':'所有站点已暂停')+'</h2>'+
-   '<p>'+(locked?'请解锁系统安全存储后重新打开，现有配置不会被覆盖。':first?(web?'受限管理 Key 仅在本页有效':'用管理 Key 或管理员账号连接'):'开启站点即可恢复监听')+'</p><div class="emptyActions">'+
+   '<p>'+(locked?'请解锁系统安全存储后重新打开，现有配置不会被覆盖。':first?(web?'受限管理 Key 仅在本页有效':'用管理 Key 或管理员账号连接'):'在站点管理中选择「恢复」')+'</p><div class="emptyActions">'+
    (locked?btn('reload','重试',null,'big soft'):first?btn('add','添加站点','add','big primary',true)+btn('preview','查看演示',null,'big soft'):btn('sites','站点管理',null,'big primary'))+'</div></div>'
   return
  }
@@ -1155,8 +1277,13 @@ function showBoard(changed){
    const r=dataFor(item.site)
    item.chart=trend(item.site,r,true)
   }
-  renderPools(cards,visible,{minutes:rangeMin,costs,usage:usageOpen,amt})
-  if(rebuild||previous!==visible.length||cards.usageShown!==usageOpen){cards.usageShown=usageOpen;sizePoolRows(cards.clientHeight);scheduleFit()}
+  const wrapped=renderPools(cards,visible,{minutes:rangeMin,costs,usage:usageOpen,amt})
+  if(rebuild||wrapped||previous!==visible.length||cards.usageShown!==usageOpen){
+   cards.usageShown=usageOpen
+   resizeFeed()
+   sizePoolRows(cards.clientHeight)
+   scheduleFit()
+  }
   return
  }
  if(mode==='stations'||prismLayout(mode)){
@@ -1391,20 +1518,56 @@ function sendNotice(s,feed,mode,items){
  const batch=takeNotice(feed,mode,mode==='remote'?popupItems(items):items,Date.now(),popupDelay)
  if(batch.length)host.invoke('notice',{items:batch.map(v=>({siteId:s.id,...v}))}).catch(()=>{})
 }
-function popupOptions(){
- open(head('弹窗通知')+'<div class="panel">'+
- '<div class="pref-line"><b>同站同类提醒间隔</b></div><div class="notice-options">'+
- popupChoices.map(([value,name])=>'<button aria-pressed="'+(value===popupDelay)+'" class="'+(value===popupDelay?'on':'')+'" data-act="popup-delay" data-delay="'+value+'">'+name+'</button>').join('')+
- '</div>'+
- btn('popup-codes','按错误码选择','sliders','big soft',true)+btn('popup-test','发送测试通知','bell','big soft',true)+'</div>')
+function popupOptions(back=null,delay=popupDelay,interval=delay<0?60:delay){
+ const enabled=delay>=0
+ const code=choices.popup[0]||'容量'
+ const example=typeof code==='number'?codeName(code):'可用账号不足'
+ alertPage(head('弹窗通知')+'<div class="ax" id="axPopup"><div class="panel">'+
+  '<div class="ax-line">'+icon('bell')+'<b>桌面通知</b><button class="switch" data-act="popup-toggle" role="switch" aria-checked="'+enabled+'" aria-label="桌面通知"><i></i></button></div>'+
+  '<button class="ax-line" data-act="popup-codes">'+icon('sliders')+'<b>提醒错误码</b><span>'+ (choices.popup.join('、')||'仅并发和容量')+'</span> ›</button></div>'+
+  '<h3>同站同类提醒间隔</h3><div class="notice-options">'+
+  popupChoices.filter(([v])=>v>0).map(([v,n])=>'<button data-act="popup-delay" data-delay="'+v+'">'+n+'</button>').join('')+
+  '</div><p>提醒间隔不影响统计或告警记录。</p>'+
+  '<div class="ax-line"><h3>通知预览 · 示例</h3>'+btn('popup-test','试发一条','bell','ax-link',true)+'</div>'+
+  '<div class="ax-sample"><div class="panel"><div class="ax-line"><b>示例站</b>'+alertBadge(code)+'<strong>'+example+'</strong><small>刚刚</small></div>'+
+  (choices.popup.length?'<b>sample+alert@example.invalid</b>':'')+'</div></div>'+
+  '<p id="axFeedback" role="status"></p><div class="actions">'+btn('ax-cancel','取消',null,'big soft')+'<div class="grow"></div>'+btn('popup-save','保存通知设置',null,'big primary')+'</div></div>',back)
+ const pane=$('#axPopup'),toggle=pane.querySelector('[role=switch]')
+ function sync(){
+  toggle.classList.toggle('active',delay>=0)
+  toggle.setAttribute('aria-checked',String(delay>=0))
+  for(const b of pane.querySelectorAll('[data-delay]')){
+   b.disabled=delay<0
+   b.setAttribute('aria-pressed',String(Number(b.dataset.delay)===interval))
+  }
+ }
+ sync()
+ pane.onclick=e=>{
+  const button=e.target.closest('button')
+  if(!button)return
+  const a=button.dataset.act
+  if(a==='popup-toggle'){delay=delay<0?interval:-1;sync()}
+  if(a==='popup-delay'){delay=interval=Number(button.dataset.delay);sync()}
+  if(a==='popup-codes')editErrors('popup',()=>{
+   popupOptions(back,delay,interval)
+   modal.querySelector('[data-act=popup-codes]').focus()
+  })
+  if(a==='ax-cancel'){if(back)back();else dismiss()}
+  if(a==='popup-save'){
+   if(popupDelay<0&&delay>=0)for(const r of rows.values()){r.feed.due=0;if(r.feed.notice)r.feed.notice.loaded=false}
+   popupDelay=delay;persist('popup-delay',delay)
+   if(back)back();else dismiss()
+   inform(delay<0?'已关闭桌面通知':'已保存通知设置')
+  }
+ }
 }
 function versions(){
  const repo=pref('release-repo','')||releaseConfig.repository||''
  open(head('检查更新')+'<div class="panel">'+
  '<div class="pref-line"><b>Sub2Monitor</b><span class="muted">v'+appVersion+'</span></div>'+
- '<label>GitHub 仓库<input id="repo" type="text" spellcheck="false" autocomplete="off" value="'+esc(repo)+'" placeholder="owner/repo 或完整仓库地址"></label>'+
- '<p id="updateResult" role="status">'+(repo?'':'尚未配置发布仓库。')+'</p>'+
- '<div class="row">'+btn('save-repo','保存地址',null,'big soft')+'<div class="grow"></div>'+btn('check-version','检查更新','sync','big primary',true)+'</div></div>')
+ '<details class="more-info"'+(repo?'':' open')+'><summary>更新来源</summary><label>GitHub 仓库<input id="repo" type="text" spellcheck="false" autocomplete="off" value="'+esc(repo)+'" placeholder="owner/repo 或完整仓库地址"></label>'+
+ btn('save-repo','保存地址',null,'big soft')+'</details><p id="updateResult" role="status">'+(repo?'':'尚未配置发布仓库。')+'</p>'+
+ '<div class="row"><div class="grow"></div>'+btn('check-version','检查更新','sync','big primary',true)+'</div></div>')
  $('#repo').addEventListener('input',()=>{
   const go=$('[data-act="download-version"]')
   if(go){go.dataset.act='check-version';go.textContent='检查更新'}
@@ -1437,37 +1600,53 @@ async function checkVersion(a){
 }
 
 function settings(){
- open(head('设置')+'<div class="listbox">'+option('sites','站点管理','list')+option('add','添加站点','add')+
-  option('views','布局与筛选','sliders')+(host?option('wide',desktopWide?'切换窄屏':'切换宽屏','list')+option('widgets','桌面挂件','pulse'):'')+
-  (host?.platform==='darwin'?'<button type="button" class="option" role="switch" data-act="capsule" aria-checked="'+picker.capsule+'">'+icon('pulse')+'顶部悬浮胶囊<div class="grow"></div><span class="capsule-flag"></span></button>':'')+
-  (!web&&!host&&!offline?option('home-widget',widgetControl?.apple?'桌面小组件与实时活动':'桌面小组件与刷新','pulse'):'')+
-  '</div><div class="listbox settings-block">'+option('privacy',costs?'隐藏消费金额':'显示消费金额',costs?'eye':'closed')+option('range','趋势范围 · '+range(rangeMin),'clock')+
-  (active().length?option('records','告警记录','bell'):'')+
-  option('error-options','错误码设置','sliders')+(host?option('popup-options','弹窗通知','bell'):'')+
-  '</div><div class="listbox settings-block">'+(host?option('versions','检查更新','sync'):'')+
-  (!preview?option('preview','查看模拟数据','pulse'):!offline?option('real','退出演示','back'):'')+
+ const item=(a,label,glyph,value='',trail=true)=>'<button class="option ux-option" type="button" data-act="'+a+'"><i>'+icon(glyph,16)+'</i>'+label+'<span class="grow"></span>'+(value?'<small>'+esc(value)+'</small>':'')+(trail?icon('back',14):'')+'</button>'
+ const section=(label,content)=>!content?'':'<div class="ux-caption">'+label+'</div><div class="listbox settings-block">'+content+'</div>'
+ const ui=item('sites','站点管理','list',active().length+' / '+sites.length+' 监听中')+item('add','添加站点','add')+
+  item('views','布局与筛选','sliders',modeNames[view.layout])+
+  (host?item('wide',desktopWide?'切换窄屏':'切换宽屏','list','',false)+item('widgets','桌面挂件','pulse'):'')+
+  (host?.platform==='darwin'?'<button type="button" class="option ux-option" role="switch" data-act="capsule" aria-checked="'+picker.capsule+'"><i>'+icon('pulse',16)+'</i>顶部悬浮胶囊<span class="grow"></span><span class="ux-switch"></span></button>':'')+
+  (!web&&!host&&!offline?item('home-widget',widgetControl?.apple?'小组件与实时活动':'桌面小组件','pulse'):'')+
+  '<button type="button" class="option ux-option" role="switch" data-act="privacy" aria-checked="'+costs+'"><i>'+icon(costs?'eye':'closed',16)+'</i>显示消费金额<span class="grow"></span><span class="ux-switch"></span></button>'
+ const alerts=item('range','趋势与错误码时段','clock',range(rangeMin))+(active().length?item('records','告警记录','bell'):'')+
+  item('error-options','错误码设置','sliders','常显 '+choices.pair.length+' 个')+(host?item('popup-options','弹窗通知','bell',popupDelay<0?'已关闭':'已开启'):'')
+ const system=(host?item('versions','检查更新','sync','v'+appVersion):'')+
+  (!preview?item('preview','查看演示','pulse','',false):!offline?item('real','退出演示','back','',false):'')+
   (web?'<form method="post" action="/_lock"><button type="submit" class="option">'+icon('power')+'退出访问</button></form>':'')+
-  (host?option('quit','退出程序','power'):'')+'</div><p class="notice">Sub2Monitor · v'+appVersion+(web?' · 授权仅本页有效':'')+'</p>',true)
+  (host?item('quit','退出程序','power','',false):'')
+ open(head('设置')+'<div class="ux-settings">'+section('监控与显示',ui)+section('趋势与告警',alerts)+section('应用',system)+'</div>'+(web?'<p class="notice">本页授权 · v'+appVersion+'</p>':''),true)
 }
 // Card visibility and monitoring deliberately share one persisted enabled flag.
 function visibilityButton(s){
- if(web)return '<button aria-label="'+(s.enabled?'暂停':'启用')+' '+esc(s.name)+'" type="button" class="switch '+(s.enabled?'active':'')+'" role="switch" aria-checked="'+s.enabled+'" data-act="toggle"><i></i></button>'
- const text=s.enabled?'隐藏':'显示'
- const label=(s.enabled?'隐藏并暂停监听':'显示并恢复监听')+' · '+esc(s.name)
- return '<button type="button" class="card-visibility" data-act="toggle" aria-label="'+label+'" title="'+label+'" data-enabled="'+s.enabled+'">'+icon(s.enabled?'eye':'closed',14)+text+'</button>'
+ const text=s.enabled?'暂停':'恢复',label=text+'监听 · '+esc(s.name)
+ return '<button type="button" class="mg-listen" data-act="toggle" aria-label="'+label+'" title="'+label+'" data-enabled="'+s.enabled+'">'+icon(s.enabled?'pause':'resume',14)+text+'</button>'
 }
 function siteList(restore){
- open(head('站点管理')+(!web&&sites.length?btn('pool-settings','前端、号池与计费','sliders','big soft',true):'')+'<div class="listbox">'+(sites.length?sites.map((s,i)=>
-  '<div class="entry row" style="--color:'+s.color+'" data-id="'+s.id+'">'+
-  '<div class="main"><div class="site-name"><span class="dot"></span> '+(s.starred?'★ ':'')+esc(s.name)+(!web&&!s.enabled?' <span class="paused-label">已暂停</span>':'')+'</div><small>'+esc(s.group?s.group+' · '+s.url:s.url)+'</small></div>'+
-  (i?btn('up','上移','up'):'')+(i<sites.length-1?btn('down','下移','down'):'')+btn('edit','编辑','edit')+
-  visibilityButton(s)+'</div>').join(''):'<p class="notice">尚未添加站点</p>')+
-  '</div><p class="notice">'+(preview?'演示更改仅本次有效':!web?'隐藏即暂停监听，不计入汇总和告警。显示后恢复。':'暂停的站点不参与汇总')+'</p>'+
-  '<div class="actions">'+(preview&&!offline?btn('real','退出演示',null,'big soft'):'')+'<div class="grow"></div>'+btn('add','添加站点','add','big primary',true)+'</div>')
+ const sorting=!!restore?.sorting
+ const move=(s,up,disabled)=>'<button type="button" class="mg-move" data-act="'+(up?'up':'down')+'" aria-label="'+(up?'上移':'下移')+' '+esc(s.name)+'"'+(disabled?' disabled':'')+'>'+icon(up?'up':'down')+'</button>'
+ const rowsHTML=sites.map((s,i)=>{
+  const n=groupMap.get(s.id)
+  const parents=n?.parents.map(id=>sites.find(t=>t.id===id)?.name).filter(Boolean)
+  const line=[s.group,s.url.replace(/^https?:\/\//i,''),parents?.length?'归属 '+parents.join('、'):''].filter(Boolean).join(' · ')
+  return '<div class="entry mg-row" data-id="'+esc(s.id)+'">'+management.badge(s,n?.role)+
+   '<div class="mg-name"><div class="mg-label"><b title="'+esc(s.name)+'">'+(s.starred?'★ ':'')+esc(s.name)+'</b>'+
+   (!s.enabled?'<span class="mg-tag stopped">已暂停</span>':management.tags(n))+'</div><small title="'+esc(line)+'">'+esc(line)+'</small></div>'+
+   (sorting?move(s,true,i===0)+move(s,false,i===sites.length-1):'<button type="button" class="mg-edit" data-act="edit" aria-label="编辑 '+esc(s.name)+'">编辑</button>'+visibilityButton(s))+'</div>'
+ }).join('')
+ const undo=restore?.undo&&sites.find(s=>s.id===restore.id)
+ const feedback=undo?'<div class="mg-feedback" role="status" data-id="'+esc(undo.id)+'"><span>'+esc(undo.name)+(undo.enabled?' 已恢复监听，重新参与汇总和告警。':' 已暂停，不参与汇总和告警。')+'</span>'+btn('undo-listen','撤销',null,'mg-link')+'</div>':''
+ management.shell(!web&&sites.length?'sites':'',
+  '<div class="mg-title"><strong>监听中 '+active().length+' / '+sites.length+'</strong>'+
+  (sites.length>1?btn('manage-sort',sorting?'完成排序':'调整顺序',sorting?'ok':'sort','mg-link',true):'')+'</div>'+
+  (sorting?'<p class="mg-note">移动后立即保存。监控面板按布局中的排序方式显示。</p>':'')+
+  '<div class="listbox">'+(rowsHTML||'<p class="mg-empty">尚未添加站点</p>')+'</div>'+
+  (preview?'<p class="mg-note">演示更改仅本次有效</p>':'')+feedback+
+  '<div class="actions">'+btn('dismiss','查看监控','pulse','mg-link',true)+(preview&&!offline?btn('real','退出演示',null,'mg-link'):'')+
+  '<div class="grow"></div>'+btn('add','添加站点','add','big primary',true)+'</div>')
  if(restore){
   modal.scrollTop=restore.top
   const row=[...modal.querySelectorAll('.entry')].find(el=>el.dataset.id===restore.id)
-  const target=row?.querySelector('[data-act="'+restore.action+'"]')||row?.querySelector('[data-act=edit]')
+  const target=row?.querySelector('[data-act="'+restore.action+'"]:enabled')||row?.querySelector('button:enabled')||modal.querySelector('[data-act=manage-sort]')
   target?.focus({preventScroll:true})
   target?.scrollIntoView?.({block:'nearest'})
  }
@@ -1495,22 +1674,22 @@ function resetAuth(mode,stage='form'){
  const tab=(m,label)=>'<button type="button" data-act="auth-'+m+'" aria-pressed="'+(loginMode===m)+'">'+label+'</button>'
  let fields=''
  if(mode==='key'){
-  fields='<label>受限管理 Key<input id="key" type="password" autocomplete="new-password" spellcheck="false" placeholder="'+(sampleOnly?'演示模式不接受密钥':keyHint)+'" '+(sampleOnly?'disabled':'')+'></label>'+
-   '<p>'+(sampleOnly?'演示模式不连接站点':web?'密钥仅在本页有效':'建议权限：ops.read、dashboard.read')+'</p>'+(web&&!sampleOnly?help('连接要求','<p>使用 adm_sc_ 开头的受限管理 Key。站点 CORS 需允许本页来源、GET 和 x-api-key。</p>'):'')
+  fields='<label>受限管理 Key<input id="key" type="password" autocomplete="new-password" spellcheck="false" placeholder="'+(sampleOnly?'演示模式':keyHint)+'" '+(sampleOnly?'disabled':'')+'></label>'+
+   '<p>'+(sampleOnly?'':web?'密钥仅在本页有效':'建议权限：ops.read、dashboard.read')+'</p>'+(web&&!sampleOnly?help('连接要求','<p>使用 adm_sc_ 开头的受限管理 Key。站点 CORS 需允许本页来源、GET 和 x-api-key。</p>'):'')
  }else if(sampleOnly){
   fields='<p>退出演示后可登录</p>'
  }else if(stage==='otp'){
-  fields='<p>正在登录 <b>'+esc(url.value.trim())+'</b></p><label>两步验证 · 2FA<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 位动态验证码"></label>'+
+  fields='<p>验证站点 <b>'+esc(url.value.trim())+'</b></p><label>两步验证 · 2FA<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 位动态验证码"></label>'+
    '<div class="row">'+btn('auth-reset','重新登录',null,'big')+'<div class="grow"></div>'+btn('auth-verify','验证并登录',null,'big primary')+'</div>'
  }else if(stage==='ready'){
   fields='<div class="row"><span class="badge">'+icon('ok')+' 管理员已登录</span><div class="grow"></div>'+btn('auth-reset','切换账号',null,'soft')+'</div>'
  }else{
   fields='<div class="auth-fields"><label>管理员邮箱<input id="email" inputmode="email" type="email" autocapitalize="none" autocomplete="username" spellcheck="false" maxlength="254" placeholder="请输入邮箱"></label>'+
-   '<label>密码<input id="password" type="password" autocomplete="current-password" placeholder="仅用于这次身份验证"></label></div>'+
-   '<p>仅登录你信任的 HTTPS 站点</p>'+
+   '<label>密码<input id="password" type="password" autocomplete="current-password" placeholder="管理员密码"></label></div>'+
+
    btn('auth-login','登录',null,'big soft')
  }
- if(mode==='admin'&&!sampleOnly&&stage!=='otp')fields+='<label class="remember-choice"><input id="remember" type="checkbox" '+(rememberLogin?'checked':'')+'>在此设备记住登录</label>'
+ if(mode==='admin'&&!sampleOnly&&stage!=='otp')fields+='<label class="remember-choice"><input id="remember" type="checkbox" '+(rememberLogin?'checked':'')+'>记住登录</label>'
  slot.innerHTML=web?fields:'<div class="auth-tabs">'+tab('key','管理 Key')+tab('admin','管理员登录')+'</div>'+fields
  $('#remember')?.addEventListener('change',e=>{rememberLogin=e.target.checked})
  for(const b of modal.querySelectorAll('[data-act=test],[data-act=save]')) b.disabled=mode==='admin'&&stage!=='ready'
@@ -1571,40 +1750,66 @@ function editor(site){
  selectedColor=site?.color||palette[sites.length%palette.length]
  const sampleOnly=preview||offline
  open(head(site?'编辑站点':'添加站点',true)+
-  '<div class="inputs"><label>站点名称<input id="name" autocomplete="off" maxlength="24" placeholder="例如：主站" value="'+esc(site?.name)+'"></label>'+
+  '<div class="inputs ux-editor"><label>站点名称<input id="name" autocomplete="off" maxlength="24" placeholder="例如：主站" value="'+esc(site?.name)+'"></label>'+
   '<label>站点地址<input id="url" type="url" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="https://example.com" value="'+esc(site?.url)+'" '+(sampleOnly?'disabled':'')+'></label>'+
   '<div id="authPanel"></div>'+
-  '<div class="pair"><label>本地分组<input id="siteGroup" autocomplete="off" maxlength="24" placeholder="可选" value="'+esc(site?.group)+'"></label>'+check('siteStar','收藏置顶',site?.starred)+'</div>'+
+  '<div class="ux-caption">监听与显示</div><div class="pair"><label>标签<input id="siteGroup" autocomplete="off" maxlength="24" placeholder="可选" value="'+esc(site?.group)+'"></label>'+check('siteStar','收藏站点',site?.starred)+'</div>'+
   '<div class="pair"><label>单号并发<input id="per" type="number" inputmode="numeric" min="1" max="9999" value="'+(site?.per??20)+'"></label>'+
   '<label>刷新间隔'+selectHTML('interval',[10,15,30,60].map(n=>[n,n+' 秒']),site?.interval??10,'刷新间隔')+'</label></div>'+
   '<div class="palette"><span class="muted">趋势颜色</span>'+palette.map((c,i)=>'<button aria-label="颜色 '+(i+1)+'" style="--color:'+c+'" class="swatch '+(selectedColor===c?'chosen':'')+'" data-act="color" aria-pressed="'+(selectedColor===c)+'" data-color="'+c+'"></button>').join('')+'</div></div>'+
   '<div id="result" role="status"></div>'+
-  '<div class="actions">'+(site?btn('remove','删除',null,'big danger'):'')+'<div class="grow"></div>'+
-  (sampleOnly?(offline?btn('dismiss','知道了',null,'big soft'):btn('real','退出演示',null,'big primary')):btn('test','测试连接',null,'big soft')+btn('save','保存站点',null,'big primary'))+'</div>')
+  '<div class="actions">'+(site?btn('remove','移除站点',null,'big danger'):'')+'<div class="grow"></div>'+
+  (sampleOnly?(offline?btn('dismiss','关闭',null,'big soft'):btn('real','退出演示',null,'big primary')):btn('test','测试连接',null,'big soft')+btn('save','保存站点',null,'big primary'))+'</div>')
  resetAuth(site?.authMode||'key',site?.authMode==='admin'&&site.authenticated?'ready':'form')
  if(!site&&!sampleOnly)$('#name').focus()
  modal.querySelectorAll('input,.glass-select').forEach(el=>el.addEventListener('input',()=>$('#result').textContent=''))
 }
 function costEditor(site){
- return showBillingPicker({site,call,open,head,btn,esc,modal,frame:()=>dataFor(site)?.frame,costs:()=>costs})
+ const viaBilling=!!modal.querySelector('#manageBilling')
+ const fromBill=viaBilling&&!!modal.querySelector('[data-act=mg-back]')
+ const pending=showBillingPicker({site,call,open,head,btn,esc,modal,frame:()=>dataFor(site)?.frame,costs:()=>costs})
+ const form=modal.querySelector('.bp')
+ if(viaBilling&&form){
+  const back=form.querySelector('[data-act=detail]')
+  form.dataset.viaBilling=fromBill?'bills':'manage'
+  back.dataset.act='return-billing'
+  back.setAttribute('aria-label','返回计费范围')
+ }
+ return pending
 }
 function costBreakdown(s,f){
  if(!s.billingGroup)return ''
  const part=(real,amount,display)=>amt(real)+' − '+amt(amount)+' + '+amt(amount*s.billingFactor)+' = '+amt(display)
  const ready=f.billingAt&&Number.isFinite(f.groupToday)&&Number.isFinite(f.groupTotal)&&Number.isFinite(f.today)&&Number.isFinite(f.total)
  const text=!costs?'金额已隐藏':!ready?'等待有效的分组汇总':'今日　'+part(f.rawToday,f.groupToday,f.today)+'<br>累计　'+part(f.rawTotal,f.groupTotal,f.total)
- return '<p data-bill-detail="">指定分组实扣 × '+s.billingFactor+'<br>'+text+(ready?'<br>'+billLabel(s,f)+' '+clock(f.billingAt)+'　历史基数报表 '+(f.billingStatsAt?clock(f.billingStatsAt):'未提供'):'')+'</p>'
+ return '<p data-bill-detail="">本组实扣 × '+s.billingFactor+'<br>'+text+(ready?'<br>'+billLabel(s,f)+' '+clock(f.billingAt)+'　历史基数报表 '+(f.billingStatsAt?clock(f.billingStatsAt):'未提供'):'')+'</p>'
+}
+function detailMetrics(site,f){
+ const cell=(k,v)=>'<div><small>'+k+'</small><b>'+v+'</b></div>'
+ return '<div class="ux-readings">'+cell('并发',num(f.users))+cell('RPM',formatRPM(f.rpm))+cell('TPM',short(f.tpm))+cell('最低账号',num(minAccounts(f.users,site.per)))+'</div>'
+}
+function detailTimes(f){
+ const line=(k,v)=>'<div class="row">'+k+'<span class="grow"></span><b>'+(v?clock(v):'—')+'</b></div>'
+ return line('并发采样',f.sampleAt||f.at)+line('资源快照',f.systemAt)+line('报表更新',f.statsAt)+choices.pair.map(c=>line(c+' · '+range(rangeMin),f.extraAt?.[c]||((c===429||c===529)&&f.at))).join('')
 }
 function details(site){
  const f=dataFor(site).frame||{}, a=f.issues||[]
  const reconnect=site.authMode==='admin'&&!site.authenticated&&(!site.remember||f.authFailed)
- open(head(site.name)+'<div class="panel" data-bill-detail data-id="'+site.id+'"><p>'+esc(site.url)+'<br>'+(site.authMode==='admin'?'管理员登录 · ':'')+site.interval+' 秒刷新 · 每号 '+site.per+' 并发 · 最低 '+num(minAccounts(f.users,site.per))+' 个账号</p>'+
- (a.length?'<p data-site-issues class="wait">'+a.map(esc).join('<br>')+'</p>':'<p data-site-issues hidden></p>')+
- help('采样时间与统计范围','<p>可用账号取全平台。SLA / TTFT 近 5 分钟，错误码近 '+range(rangeMin)+'。CPU / RAM 为站点快照。— 表示暂无数据。</p>'+
- '<p>'+choices.pair.map(c=>c+' 计数 · '+(f.extraAt?.[c]?clock(f.extraAt[c]):(c===429||c===529)&&f.at?clock(f.at):'待同步')).join('　')+'</p>'+
- '<p>并发采样：'+(f.sampleAt?clock(f.sampleAt):'未提供')+'<br>报表更新：'+(f.statsAt?clock(f.statsAt):'未提供')+'<br>资源快照：'+(f.systemAt?clock(f.systemAt):'未提供')+'</p>')+
- (!preview&&charged(site)?costBreakdown(site,f)+btn('cost-rule',site.billingGroup?'修改分组折算':'分组费用折算','sliders','big soft',true):'')+
- '<div class="row">'+btn('edit',reconnect?'登录':'编辑站点','edit','big soft',true)+(site.authMode==='admin'&&site.authenticated?btn('logout','退出登录',null,'big danger'):'')+'<div class="grow"></div>'+btn('toggle',!web?'隐藏并暂停':'暂停监听',null,'big soft')+'</div></div>')
+ open(head(site.name)+'<div class="panel ux-detail" data-bill-detail data-id="'+esc(site.id)+'"><div class="ux-origin">'+esc(site.url)+'</div><small>'+(site.authMode==='admin'?'管理员':'管理 Key')+' · 每 '+site.interval+' 秒刷新 · 单号 '+site.per+' 并发</small>'+
+  '<p data-site-issues class="wait" '+(a.length?'':'hidden')+'>'+a.map(esc).join('<br>')+'</p>'+
+  '<div data-detail-kpi>'+detailMetrics(site,f)+'</div>'+
+  help('数据更新时间','<div class="ux-times">'+detailTimes(f)+'</div><small>可用账号取全平台 · SLA 和 TTFT 取近 5 分钟</small>')+
+  (!preview&&charged(site)?costBreakdown(site,f)+btn('cost-rule','费用折算'+(site.billingGroup?' · 实扣 × '+site.billingFactor:''),'sliders','big soft',true):'')+
+  '<div class="row ux-controls">'+btn('edit',reconnect?'重新登录':'编辑站点','edit','big primary',true)+btn('toggle',site.enabled?'暂停监听':'恢复监听',null,'big soft')+
+  (site.authMode==='admin'&&site.authenticated?'<div class="grow"></div>'+btn('logout','退出登录',null,'big danger'):'')+'</div></div>')
+}
+function confirmLeave(site){
+ const logout=!!site
+ open(head(logout?'退出本站登录？':'退出程序？')+'<div class="panel ux-confirm"'+(site?' data-id="'+esc(site.id)+'"':'')+'><p>'+
+   (site?'清除「'+esc(site.name)+'」的本机登录授权，保留站点配置。':'退出后停止监听和桌面提醒。')+'</p><div class="row ux-controls">'+
+   btn(logout?'detail':'settings-back','取消',null,'big soft')+'<span class="grow"></span>'+
+   (!logout&&hasTray?btn('close-tray','收起到托盘',null,'big primary'):'')+btn(logout?'logout-now':'quit-now',logout?'退出登录':'退出程序',null,'big danger')+'</div></div>')
+ modal.querySelector('.ux-controls button')?.focus()
 }
 async function submit(op){
  if(authBusy||loginMode==='admin'&&authStage!=='ready')return
@@ -1613,7 +1818,7 @@ async function submit(op){
  const inputs=modal.querySelectorAll('input:not(:disabled),button:not([data-act=dismiss]):not(:disabled)')
  try{
   inputs.forEach(el=>el.disabled=true)
-  out.textContent=op==='test'?'正在检查运维和报表接口…':'正在保存…';out.className=''
+  out.textContent=op==='test'?'正在测试连接…':'正在保存…';out.className=''
   if(op==='test'){
    const f=await call('test',body)
    if(token!==sequence)return
@@ -1628,6 +1833,8 @@ async function submit(op){
 }
 async function action(a,button){
  if(!web&&a==='pool-settings')return editGroups()
+ if(!web&&a==='billing-settings')return editGroups(true,!!modal.querySelector('[data-bill-rows]'))
+ if(a==='manage-sort')return siteList({top:modal.scrollTop,sorting:!modal.querySelector('.mg-move')})
  if(a==='billStamp')return bills()
  if(a==='usage'){usageOpen=!usageOpen;persist('usage-open',usageOpen);summary();resizeFeed();showBoard(new Set());return}
  if(a==='views')return showViews()
@@ -1663,6 +1870,7 @@ async function action(a,button){
   if(button.isConnected)cards.scrollTop+=button.closest('article').getBoundingClientRect().top-top
   return
  }
+ if(a==='return-billing')return editGroups(true,button.closest('.bp').dataset.viaBilling==='bills')
  if(a==='cost-rule'&&found&&!preview&&charged(found))return costEditor(found)
  if(found&&!preview&&(a==='save-cost-rule'||a==='clear-cost-rule')){
   const clear=a==='clear-cost-rule'
@@ -1675,7 +1883,11 @@ async function action(a,button){
   button.disabled=true
   try{
    await reload('setCostRule',{id:found.id,billingGroup:+id,billingFactor:+rate,clear})
-   if(token===sequence){dismiss();inform(clear?'已恢复后台金额':'已保存，账单同步中')}
+   if(token===sequence){
+    if(form.dataset.viaBilling)editGroups(true,form.dataset.viaBilling==='bills')
+    else dismiss()
+    inform(clear?'已恢复后台金额':'已保存，账单同步中')
+   }
   }finally{form.removeAttribute('aria-busy');button.disabled=false}
   return
  }
@@ -1688,17 +1900,33 @@ async function action(a,button){
   return
  }
  if(a==='auth-login'||a==='auth-verify')return authenticate(a==='auth-login'?'login':'verify2fa')
- if(a==='logout'&&found){await reload('logout',{id:found.id});dismiss();inform('本站已退出登录');return}
+ if(a==='logout'&&found)return confirmLeave(found)
+ if(a==='quit'&&host)return confirmLeave()
+ if(a==='close-tray'&&host){dismiss();return host.invoke('window',{action:'close'})}
+ if(a==='quit-now'&&host)return host.invoke('window',{action:'quit'})
+ if(a==='logout-now'&&found){
+  const stamp=sequence
+  button.disabled=true
+  try{await reload('logout',{id:found.id});if(sequence===stamp){dismiss();inform('本站已退出登录')}}
+  finally{button.disabled=false}
+  return
+ }
  if(a==='dismiss')return dismiss()
  if(a==='reload')return location.reload()
- if(['pin','minimize','close','quit'].includes(a)){
+ if(['pin','minimize','close'].includes(a)){
   const result=await host?.invoke('window',{action:a})
   if(a==='pin'){pin=!!result;displayTools()}
   return
  }
  if(locked)return inform('请先解锁系统安全存储并重试。')
  if((a==='home-widget'||a.startsWith('mw-'))&&!web&&!host&&!offline)return widgetAction(a,button)
- if(a==='privacy'){costs=!costs;persist('cost',costs);dismiss();if(widgetAccess)await widgetAccess.sync();draw();return}
+ if(a==='privacy'){
+  costs=!costs;persist('cost',costs)
+  if(modal.contains(button)){
+   const top=modal.scrollTop
+   settings();modal.scrollTop=top;modal.querySelector('[data-act=privacy]')?.focus({preventScroll:true})
+  }else dismiss()
+  if(widgetAccess)await widgetAccess.sync();draw();return}
  if(a==='preview'){dismiss();previewStart();return}
  if(a==='real'){dismiss();await reload();return}
  if(a==='settings-back'){
@@ -1713,18 +1941,14 @@ async function action(a,button){
  }
  if(a==='settings'){menuReturn=null;return settings()}
  if(a==='error-options')return editErrors()
- if(a==='popup-codes')return editErrors('popup')
  if(a==='popup-options')return popupOptions()
- if(a==='popup-test'){await host.invoke('notice',{test:true});return}
- if(a==='popup-delay'){
-  const next=Number(button.dataset.delay)
-  if(next===popupDelay||!popupChoices.some(([d])=>d===next))return
-  if(popupDelay<0&&next>=0)for(const r of rows.values()){r.feed.due=0;if(r.feed.notice)r.feed.notice.loaded=false}
-  popupDelay=next;persist('popup-delay',next)
-  for(const el of modal.querySelectorAll('[data-act=popup-delay]')){
-   el.classList.toggle('on',el===button)
-   el.setAttribute('aria-pressed',String(el===button))
-  }
+ if(a==='popup-test'){
+  const status=$('#axFeedback')
+  button.disabled=true
+  try{
+   const sent=await host.invoke('notice',{test:true})
+   status.textContent=sent?'已发送测试通知':'未能发送，请重试。'
+  }finally{button.disabled=false}
   return
  }
  if(a==='versions')return versions()
@@ -1764,7 +1988,7 @@ async function action(a,button){
   return
  }
  if(a==='range'){
-  return open(head('趋势范围')+'<div class="listbox">'+[5,15,30,60].map(m=>option('range-'+m,range(m),rangeMin===m?'ok':'clock')).join('')+'</div><p class="notice">趋势和错误码按所选范围统计</p>')
+  return open(head('趋势与错误码时段')+'<div class="listbox">'+[5,15,30,60].map(m=>option('range-'+m,range(m),rangeMin===m?'ok':'clock')).join('')+'</div>')
  }
  if(a.startsWith('range-')){const m=+a.split('-')[1];if(m===rangeMin){if(modal.open)dismiss();return}return chooseRange(m)}
  if(a==='detail'&&found)return details(found)
@@ -1773,7 +1997,7 @@ async function action(a,button){
   if(!site||modal.querySelector('#removePrompt'))return
   const block=document.createElement('div')
   block.id='removePrompt';block.className='panel';block.dataset.id=site.id
-  block.innerHTML='<p>从本机移除「'+esc(site.name)+'」和已保存的授权？</p><div class="row">'+btn('cancel-remove','取消',null,'big soft')+'<div class="grow"></div>'+btn('confirm','移除',null,'big danger')+'</div>'
+  block.innerHTML='<p>从本机移除「'+esc(site.name)+'」和已保存的授权？</p><div class="row">'+btn('cancel-remove','取消',null,'big soft')+'<div class="grow"></div>'+btn('confirm','确认移除',null,'big danger')+'</div>'
   for(const section of [...modal.children]){section.hidden=true;section.dataset.removeHidden=''}
   modal.append(block)
   block.querySelector('button').focus()
@@ -1785,11 +2009,11 @@ async function action(a,button){
   modal.querySelector('[data-act=remove]')?.focus()
   return
  }
+ const undoListen=a==='undo-listen'
+ if(undoListen)a='toggle'
  if(found&&['confirm','toggle','up','down'].includes(a)){
   if(modal.hasAttribute('aria-busy'))return
-  const fromDetail=!web&&a==='toggle'&&!!button.closest('[data-bill-detail]')
-  const hiding=found.enabled
-  const restore=button.closest('.entry')?{top:modal.scrollTop,id:found.id,action:a}:null
+  const restore=a==='confirm'?null:{top:modal.scrollTop,id:found.id,action:a,sorting:a==='up'||a==='down',undo:a==='toggle'&&!undoListen}
   const before=sequence
   const delta=a==='up'?-1:1
   if(preview){
@@ -1805,10 +2029,7 @@ async function action(a,button){
    finally{modal.removeAttribute('aria-busy')}
   }
   if(before===sequence){
-   if(fromDetail&&hiding&&active().length){
-    dismiss()
-    inform('已隐藏并暂停，可在站点管理中恢复')
-   }else siteList(restore)
+   siteList(restore)
    scheduleFit()
   }
   return
@@ -1856,7 +2077,7 @@ document.addEventListener('visibilitychange',()=>{
 async function init(){
  try{
   host?.onDashboardVisible?.(dashboardVisibility)
-  host?.onNotice?.(()=>{if(!modal.open)openListFor('')})
+  host?.onNotice?.(()=>{if(!modal.open&&!locked&&active().length)alertRecords()})
   if(host){
    document.body.classList.add('desktop')
    document.body.classList.toggle('win32',host.platform==='win32')

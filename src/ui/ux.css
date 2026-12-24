@@ -1,0 +1,63 @@
+/* Local dialogs only: leave theme, chart typography and the dashboard grid untouched. */
+#modal .ux-caption{font-size:12px;font-weight:600;color:#526782;margin:12px 3px 6px}
+#modal .ux-caption:first-child{margin-top:0}
+#modal .ux-option{min-height:43px;padding:7px 2px;gap:10px;font-weight:580}
+#modal .ux-option i{display:grid;place-items:center;background:#eaf2ff;color:#1766dc;border-radius:9px;width:28px;height:28px}
+#modal .ux-option>svg:last-child{color:#8799b4;transform:rotate(180deg)}
+#modal .ux-option small,.ux-detail small,.ux-receipt small{font-size:12px;color:#536780;font-weight:470}
+#modal .ux-option[data-act=quit]{color:#b3213c}
+#modal .ux-option[data-act=quit] i{background:#fff0f1;color:inherit}
+#modal .ux-option[data-act=widgets] i,#modal .ux-option[data-act=records] i{background:#efeaff;color:#7951e0}
+#modal .ux-option[data-act=privacy] i,#modal .ux-option[data-act=sites] i{background:#def8ef;color:#008562}
+#modal .ux-switch{display:flex;align-items:center;border-radius:24px;background:#b6c3d7;width:36px;height:21px;padding:3px}
+#modal [aria-checked=true] .ux-switch{justify-content:end;background:#00ad7c}
+#modal .ux-switch:before{content:"";width:15px;height:15px;border-radius:50%;background:white}
+#modal .ux-editor>.ux-caption{padding-top:11px;border-top:1px solid #607fb525;margin:0}
+#modal .ux-editor .auth-fields{display:grid;gap:9px}
+#modal .ux-editor p:empty{display:none}
+#modal:has(.ux-editor)>.actions,#modal .ux-controls,#modal .bp .actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#modal:has(.ux-editor)>.actions .big,#modal .ux-controls .big,#modal .bp .actions .big{padding:0 12px;min-height:37px}
+#modal .ux-confirm p,#modal .ux-origin,#modal [data-bill-rows] b,#modal #panelTitle{overflow-wrap:anywhere}
+#modal .ux-origin{font-weight:620}
+#modal .ux-origin+small{margin-top:-7px}
+#modal .ux-readings,#modal .ux-pair{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:#f2f6fd;border-radius:11px;padding:11px 9px}
+#modal .ux-readings small,#modal .ux-pair span{font-size:12px;color:#516282;display:block}
+#modal .ux-readings b,#modal .ux-pair b{display:block;font-size:15px;color:#10213c;font-weight:670;overflow-wrap:anywhere}
+#modal .ux-detail .more-info{margin:0}
+#modal .ux-times .row{font-size:12px;padding:7px 0;border-bottom:1px solid #6179981e}
+#modal .ux-times{margin-bottom:8px}
+#modal .ux-pair{grid-template-columns:repeat(2,minmax(0,1fr));padding:0;background:none}
+#modal .ux-pair span+span{border-left:1px solid #52678930;padding-left:13px}
+#modal .ux-amounts{padding:14px;background:#e6f0fa url("summary-ice.svg") center/cover;border-radius:16px}
+#modal .ux-amounts b{font-size:20px}
+#modal .ux-receipt{margin-top:6px;gap:8px}
+#modal .ux-receipt small{text-align:right}
+#modal details:has(#repo) .big{margin-top:8px}
+#modal #wpAll{white-space:nowrap}
+#modal .ux-detail [data-site-issues]{margin:0}
+@media(max-width:390px){
+ #modal .ux-readings b{font-size:13px}
+ #modal .ux-amounts b{font-size:17px}
+ #modal .ux-option{font-size:13px;gap:6px}
+ #modal .ux-option small{font-size:11px}
+ #modal:has(.ux-editor)>.actions .big,#modal .ux-controls .big{padding-inline:9px;font-size:13px}
+}
+.ux-miniatures:not([hidden]){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:9px;margin-top:9px;border-radius:12px;background:#d8e6fa80;color:#4d6891;font-size:11px}
+.ux-miniatures>div{display:flex;gap:5px;padding:5px 8px;border-radius:9px;align-items:center;background:#ffffffb5;min-width:0;max-width:45%}
+.ux-miniatures b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ux-miniatures svg{flex:none;color:#407eee}
+.ux-miniatures[data-layout=vertical],.ux-miniatures[data-layout=overview]{flex-direction:column;gap:2px}
+.ux-miniatures:is([data-layout=vertical],[data-layout=overview])>div{max-width:100%;width:min(200px,100%);justify-content:space-between}
+.ux-miniatures:is([data-layout=horizontal],[data-layout=bar],[data-layout=compact])>div{flex:1;flex-wrap:wrap}
+.ux-miniatures:is([data-layout=bar],[data-layout=compact]) svg{display:none}
+.ux-miniatures[data-layout=site]>div{box-shadow:0 2px 5px #52678529}
+
+body:not(.desktop) #modal{overscroll-behavior:contain;max-width:calc(100vw - 22px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))}
+body:not(.desktop) #modal :is(.ux-controls,.actions){flex-wrap:wrap}
+body:not(.desktop) #modal .mw-control>details{color:#40516a}
+@media(max-width:420px){
+ body:not(.desktop) #modal .ux-editor .pair{min-width:0}
+ body:not(.desktop) #modal .ux-editor .pair>*{min-width:0}
+ body:not(.desktop) #modal .ux-editor .palette{flex-wrap:wrap}
+ body:not(.desktop) #modal .ux-pair b{overflow-wrap:anywhere}
+}

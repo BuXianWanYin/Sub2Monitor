@@ -35,8 +35,9 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
   if(!next||typeof next.open!=='boolean')return
   state={capsule:mac&&next.capsule===true,open:next.open,mode:validMode(next.mode),ids:array(next.ids),detached:array(next.detached)}
   if(!state.open&&!state.detached.length&&!state.capsule)build.clear()
-  if(mac&&modal.open){
-    const toggle=modal.querySelector('[data-act="capsule"]')
+  // The settings menu can stay cached while the capsule closes from its own window.
+  if(mac){
+    const toggle=modal.querySelector?.('[data-act="capsule"]')
     if(toggle)toggle.setAttribute('aria-checked',String(state.capsule))
   }
   if(modal.open)modal.querySelector('#widgetPanel')?.refreshState?.()
@@ -82,7 +83,7 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
    '<div class="wp-tabs">'+primary.map(segment).join('')+'</div><div id="wpLegacy" class="wp-tabs" hidden>'+segment('overview')+segment('bar')+'</div>'+
    '<div class="wp-label">显示站点</div><button type="button" id="wpToggle" aria-controls="wpChoices" aria-expanded="true"><span id="wpDots"></span><b></b>'+icon('arrow')+'</button>'+
    '<div id="wpChoices" role="group" aria-label="选择站点">'+choices+'</div>'+
-   '<div id="wpHint" aria-live="polite"></div><div class="wp-actions"><button type="button" id="wpClose"></button><button type="button" id="wpAll">全选</button>'+
+   '<div class="ux-miniatures" aria-hidden="true"></div><div id="wpHint" aria-live="polite"></div><div class="wp-actions"><button type="button" id="wpClose"></button><button type="button" id="wpAll">全选</button>'+
    '<button type="button" id="wpApply" class="primary"></button></div></div>')
   const panel=modal.querySelector('#widgetPanel')
   const $=sel=>panel.querySelector(sel)
@@ -109,16 +110,24 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
    const limit=single&&state.detached.length+count>24
    tabs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.layout===mode))
    $('#wpMore').setAttribute('aria-expanded',String(!legacy.hidden))
+   $('#wpMore').firstChild.nodeValue=legacy.hidden?(!primary.includes(mode)?modes[mode]+' ':'更多布局 '):'收起布局 '
    $('#wpDots').innerHTML=list.filter(x=>set.has(x.site.id)).slice(0,6).map(x=>dot(x.site)).join('')
-   $('#wpToggle b').textContent='已选 '+n+' 个站点'
+   $('#wpToggle b').textContent='已选 '+n+' / '+ids.length+' 站'
    rows.forEach((b,i)=>{
     b.setAttribute('aria-checked',String(set.has(ids[i])))
     b.querySelector('.wp-live').textContent=state.detached.includes(ids[i])?'独立显示':''
    })
-   $('#wpAll').textContent=n===ids.length?'清空':'全选'
-   hint.textContent=limit?'最多同时打开 24 个挂件':!n?'请选择站点':single?'每站一个独立窗口':''
+   $('#wpAll').textContent=n===ids.length?'取消全选':'全选'
+   const mini=$('.ux-miniatures')
+   const chosen=list.filter(row=>set.has(row.site.id))
+   const signature=mode+':'+chosen.map(x=>x.site.id).join(',')
+   if(mini.dataset.key!==signature){
+    mini.dataset.key=signature;mini.dataset.layout=mode;mini.hidden=!n
+    mini.innerHTML=chosen.slice(0,3).map(({site})=>'<div>'+dot(site)+'<b>'+escape(site.name)+'</b><svg width="50" height="14" viewBox="0 0 50 14" aria-hidden="true"><path d="M1 11L8 7L15 9L23 3L29 7L36 5L44 8L49 2" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"/></svg></div>').join('')+(n>3?'<small>+'+(n-3)+'</small>':'')
+   }
+   hint.textContent=limit?'最多同时打开 24 个挂件':!n?'请选择站点':single?'每站一个独立窗口':state.open?'总览已开启':''
    close.hidden=single?!openCount:!state.open
-   close.textContent=single?'关闭已选 ('+openCount+')':'关闭组合'
+   close.textContent=single?'关闭已选 ('+openCount+')':'关闭总览'
    submit.disabled=!n||limit
    submit.textContent=single?(count?'打开 '+count+' 个挂件':'显示已选挂件'):state.open?'应用布局':'打开挂件'
    paintValues()
@@ -131,7 +140,6 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
     mode=b.dataset.layout
     if(primary.includes(mode))legacy.hidden=true
    }else if(b.id==='wpMore'){
-    if(!legacy.hidden&&!primary.includes(mode))mode='vertical'
     legacy.hidden=!legacy.hidden
    }else if(b===toggle){
     choicesBox.hidden=!choicesBox.hidden
