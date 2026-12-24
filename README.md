@@ -1,26 +1,25 @@
 <div align="center">
   <img src="assets/icon.png" width="72" height="72" alt="">
   <h1>Sub2Monitor</h1>
-  <p><strong>一个面板，查看多个 Sub2API 站点的负载、响应、费用与告警。</strong></p>
-  <p>Windows · macOS · Android · iOS · iPadOS</p>
+  <p><strong>在一个面板上对比多个 Sub2API 站点的负载、延迟、费用和告警。</strong></p>
+  <p>Windows · macOS · Android · iPhone · iPad</p>
   <p>
-    <a href="https://github.com/BuXianWanYin/Sub2Monitor/releases/latest"><strong>下载最新版</strong></a> &nbsp;·&nbsp;
+    <a href="#下载与安装"><strong>下载安装包</strong></a> &nbsp;·&nbsp;
     <a href="#快速开始">快速开始</a> &nbsp;·&nbsp;
-    <a href="docs/monitoring.md">指标与告警</a> &nbsp;·&nbsp;
-    <a href="#开发与构建">从源码构建</a>
+    <a href="#站点与号池">站点与号池</a> &nbsp;·&nbsp;
+    <a href="#告警与费用">告警与费用</a> &nbsp;·&nbsp;
+    <a href="#桌面挂件与手机小组件">挂件与小组件</a>
   </p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-    <img src="docs/images/dashboard-light.png" width="960" alt="Sub2Monitor 演示面板：顶部汇总并发、容量和费用，左侧对比三个站点的趋势，右侧按时间列出告警">
+    <img src="docs/images/dashboard-light.png" width="960" alt="横屏演示：前端青岚下展开云汐和星野两个号池，右侧为告警记录">
   </picture>
-  <p><sub>v1.3.19 · 内置演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
+  <p><sub>v1.3.19 · 演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
 </div>
 
-Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) 管理接口。无需部署采集服务，也不需要 SSH 或数据库权限。客户端只读取监控数据，不修改站点调度或服务端账单。
+Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) 管理接口，不需要 SSH、数据库权限或单独的采集服务。分组、告警和费用折算都在本机处理，不改变服务端调度或扣费。
 
-- **对比站点负载**：在同一时间范围内查看并发趋势、RPM、TPM、CPU 和内存，结合最近 5 分钟的 SLA 与首字延迟判断响应是否变慢。
-- **定位异常**：点击站点卡片上的错误码，直接筛选该站记录。上游返回明细时，可复制含后缀的完整账号名。
-- **核对用量与费用**：展开汇总卡查看今日消费、累计消费和 Token 用量。支持按分组折算，也可以单独隐藏金额。
+**第一次使用？** 打开应用，点 **查看演示**，再点「青岚」旁的 **展开 2 个号池**。两张卡片会直接出现在下方，不会跳转页面。演示不需要登录，也不会连接真实站点。
 
 ## 下载与安装
 
@@ -31,7 +30,7 @@ Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) �
 | Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
 | macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
 | macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
-| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-android-release.apk) | 可覆盖升级同签名的正式版。旧调试版签名不同，请先备份配置。 |
+| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-android-release.apk) | 已验证从 v1.3.18 正式版覆盖升级。旧调试版签名不同。 |
 | iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
 
 <details>
@@ -60,12 +59,10 @@ shasum -a 256 -c Sub2Monitor-1.3.19-mac-arm64.dmg.sha256
 
 ## 快速开始
 
-想先试用？首次启动时点 **查看演示**。演示不需要账号，也不会连接真实站点。
-
-1. **添加站点**：点击右上角的 **＋**，填写名称和 HTTPS 根地址，例如 `https://monitor.example.org`。无需填写登录页路径或 API 路径。
-2. **选择认证方式**：推荐为每台设备单独签发受限管理 Key。也可用管理员账号登录，按站点要求完成两步验证。
-3. **测试并保存**：点击 **测试连接 → 保存站点**。看到站点显示「已连接」后，核对采样时间；连续采样后会出现趋势线。
-4. **设置容量提醒**：在 **站点管理 → 编辑** 中填写单号并发。默认每号 20 并发，单站 401 并发时需要 21 个可用账号。这个值只影响本地提醒。
+1. **添加站点**：点右上角 **＋**，填写名称和 HTTPS 根地址，例如 <code>https://monitor.example.org</code>，不带登录页或 API 路径。
+2. **选择登录方式**：填写受限管理 Key，或用管理员账号登录并按提示完成两步验证。需要下次自动恢复时，勾选「记住登录」。
+3. **测试连接 → 保存站点**：返回主面板，先看在线数量和采样时间。首次采样只有一个点，收到后续样本后会连成趋势线。
+4. **调整容量提醒**：在 **站点管理 → 站点列表 → 编辑** 中设置单号并发。默认每号 20 并发；例如单站并发 401，最低需要 ⌈401 ÷ 20⌉ = 21 个账号。保存后按新值计算，无需重启。
 
 ### 选择权限
 
@@ -77,21 +74,49 @@ shasum -a 256 -c Sub2Monitor-1.3.19-mac-arm64.dmg.sha256
 
 受限管理 Key 通常以 `adm_sc_` 开头，不能用模型调用 Key 代替。站点需开启运维监控并支持相应接口。管理员账号本身可能有写权限，分发给同事时请使用各自的受限授权。
 
-## 前端与号池分组
+## 站点与号池
 
-打开 **站点管理**，按任务选择页签：
+**前端**接收请求，**号池**提供可用账号，**独立站点**单独显示。没有配置前端时，面板按普通站点汇总。
 
-| 页签 | 可以做什么 |
+<p align="center">
+  <img src="docs/images/station-list.png" width="30%" alt="站点列表：查看站点角色，编辑或暂停监听">
+  <img src="docs/images/pool-assignment.png" width="30%" alt="号池归属：云汐和星野均归属青岚">
+  <img src="docs/images/inline-pools.png" width="30%" alt="原位展开：青岚下方显示两个完整的号池趋势卡片">
+</p>
+<p align="center"><sub>站点列表 · 号池归属 · 原位展开（模拟数据）</sub></p>
+
+### 示例：两个前端，三个后端号池
+
+假设 S2 使用 P1、P2、P3 提供的账号，S4 只用自己的账号，费用只统计 S2 和 S4。打开 **站点管理**：
+
+| 页签 | 操作 |
 | --- | --- |
-| 站点列表 | 添加、编辑、暂停或恢复站点。点「调整顺序」后才显示移动按钮。 |
-| 号池归属 | 修改站点角色，选择后端所属的一个或多个前端。保存后点前端名称，号池卡片会在原位展开。 |
-| 计费范围 | 勾选计费前端，对照今日与累计消费；点「费用折算」中的站点调整系数。 |
+| 站点列表 | 确认五个站点都在监听。需要排序时点「调整顺序」。 |
+| 号池归属 | 在「修改站点角色」中将 S2、S4 设为前端，P1、P2、P3 设为后端号池。把三个号池都分配给 S2；只给 S4 开启「计入自有号池」，再点「保存归属」。 |
+| 计费范围 | 勾选 S2、S4，核对今日和累计消费后点「保存计费范围」。 |
 
-没有关联号池的前端不显示展开按钮。再点一次前端名即可收起，右侧「···」仍打开详情。拖动告警分隔条时，趋势图随空间调整；低于最小可读高度后，卡片区可独立滚动。
+如果五个站点的名称与示例一致，可以在「号池归属」直接套用模板。**归属和计费范围分别保存**，更改归属后请单独核对计费站点。
 
-- **折叠** 仅影响显示；**暂停** 才会停止对应站点采样、汇总和告警。
-- 启用分组后，流量取前端，费用只看勾选的计费前端，容量按关联站点去重。仅在前端自报的可用量不含后端库存时启用「计入自有号池」。
-- 分组保存在当前设备。已有五个同名站点时可选用 S2 → P1、P2、P3，S4 → 自有号池的模板，确认后点「保存归属」。不需要跨设备复制授权。[查看统计口径](docs/monitoring.md#前端分组与共享号池)
+- **展开与收起**：在「前端分组」布局中点 S2，顺序变为 **S2 → P1 → P2 → P3 → S4**。再点 S2 收起。S4 没有关联后端，不显示展开按钮。点「···」查看站点详情。
+- **暂停与恢复**：收起卡片不影响采样。点「暂停」才会隐藏该站，并将它移出汇总和告警。误点可撤销，也可在站点列表恢复。暂停前端不会自动暂停后端。
+- **拖动分隔条**：上拉告警区时，趋势图随卡片缩小；下拉恢复。空间不足时滚动卡片区查看其余站点。宽屏可在「布局与筛选」启用右侧告警。
+
+分组按设备保存。一个号池可关联多个前端，全站容量只计一次。前端流量与后端流量不叠加。[查看统计口径](docs/monitoring.md#前端分组与共享号池)
+
+## 告警与费用
+
+**查报错**：点卡片上的错误码筛选本站告警。需要对比多站时，打开 **设置 → 告警记录**，按站点、时段和错误码筛选。明细包含账号时，可复制带后缀的完整名称。
+
+| 要看什么 | 在哪里设置 |
+| --- | --- |
+| 卡片和挂件显示哪些错误码 | 设置 → 错误码设置 → 卡片常显，可选 1–12 个，例如 429、529、502、503 |
+| 哪些错误进入列表或触发桌面通知 | 「告警列表」与「弹窗提醒」分开选择。提醒间隔由桌面端「弹窗通知」控制 |
+| 多少次报错才标红 | 「标红阈值」按错误码设置，留空不按次数标红 |
+| 统计多长时间 | 趋势和卡片计数可选 5、15、30 或 60 分钟；SLA 和首字延迟（TTFT）固定看近 5 分钟 |
+
+**核对费用**：「计费范围」决定算哪些前端，「费用折算」决定某个服务端分组怎么算。例如该组实扣 100 美元，系数为 0.22，本机就显示 22 美元，其他组不变。系数乘的是实扣金额，不是原价，也不再乘一次后台倍率。
+
+点底栏 **账单明细** 查看各站金额和取数时间。账单与并发可能在不同时间返回；「≈」表示暂用上次完整账单。[查看折算示例与数据时效](docs/monitoring.md#分组费用折算)
 
 ## 桌面挂件与手机小组件
 
@@ -101,7 +126,9 @@ shasum -a 256 -c Sub2Monitor-1.3.19-mac-arm64.dmg.sha256
 | [Android](docs/android-widget.md) | 长按桌面 → 小组件 → Sub2Monitor | 配置独立只读授权后，点刷新箭头可留在桌面采样，无需开启高频刷新。可选 10、30 或 60 秒后台采样。 |
 | [iPhone / iPad](docs/ios-widget.md) | 长按主屏幕 → 添加小组件 → Sub2Monitor | 配置独立只读授权后，可在主屏点击刷新。未配置时只重读最近快照。支持的 iPhone 提供灵动岛，iPad 提供自适应锁屏实时活动。 |
 
-每个手机小组件可以独立选择全站或单站，也可以隐藏费用。主面板隐藏金额后，新的共享快照不再包含消费数值。
+**桌面原地刷新**：Android 进入「设置 → 桌面小组件」，iPhone / iPad 进入「设置 → 小组件与实时活动」，再选择「原地刷新授权」。这个授权与主程序登录分开。点组件上的刷新箭头取数，点站点卡片看详情。
+
+每个组件都可以单独选择站点、隐藏费用。主面板关闭金额显示后，所有组件的新快照都不含消费数值。
 
 <details>
 <summary>查看 Android 大号与超大号小组件</summary>
@@ -123,7 +150,7 @@ shasum -a 256 -c Sub2Monitor-1.3.19-mac-arm64.dmg.sha256
 
 **为什么错误码有计数，告警列表却没有对应账号？**
 
-卡片按趋势窗口统计，告警列表读取最近一小时的明细。请先检查筛选条件和 `ops.errors.read`。如果上游只返回汇总，客户端不会猜测账号名。[了解统计范围与限制](docs/monitoring.md#错误码与告警)
+卡片按趋势窗口统计，告警列表默认查看最近一小时，可另选更短时段。请先检查筛选条件和 `ops.errors.read`。如果上游只返回汇总，客户端不会猜测账号名。[了解统计范围与限制](docs/monitoring.md#错误码与告警)
 
 **升级会丢失配置吗？**
 
