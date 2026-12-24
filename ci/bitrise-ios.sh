@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${BITRISE_DEPLOY_DIR:?Set BITRISE_DEPLOY_DIR to the output directory}"
-[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo 'Requires an Apple Silicon Mac and Xcode.' >&2; exit 1; }
+[[ $(uname -s) == Darwin && $(uname -m) == x86_64 ]] || { echo 'Requires an Intel Mac and Xcode.' >&2; exit 1; }
 mkdir -p "$BITRISE_DEPLOY_DIR"
 out=$(cd "$BITRISE_DEPLOY_DIR" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/sub2-ios.XXXXXXXX")
@@ -220,7 +220,7 @@ bundle=$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")
 [[ "$bundle" == app.sub2monitor.mobile ]]
 [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist") == "$version" ]]
 [[ $(plutil -extract DTPlatformName raw -o - "$app/Info.plist") == iphonesimulator ]]
-lipo "$app/App" -verify_arch arm64
+lipo "$app/App" -verify_arch x86_64
 codesign --verify --deep "$app"
 bash ci/verify-ios-widget.sh "$app" iphonesimulator
 for asset in index.html app.js styles.css layout.css prism.css surface.css interaction.css billing-picker.css manage.css alerts-ux.css ux.css summary-ice.svg summary-emerald.svg; do
@@ -276,7 +276,7 @@ smoke() {
     return 1
   fi
   ps -p "$pid" -o command= | grep -F '/App.app/App' >/dev/null
-  printf 'PASS: %s %s, %s %s, Simulator arm64\nEmbedded MonitorWidget.appex verified; app.js matches dist; installed, launched, dashboard OCR and process liveness passed.\n' \
+  printf 'PASS: %s %s, %s %s, Simulator x86_64\nEmbedded MonitorWidget.appex verified; app.js matches dist; installed, launched, dashboard OCR and process liveness passed.\n' \
     "$bundle" "$version" "$device" "$runtime" | tee -a "$out/ios-smoke.txt"
 }
 smoke iOS "$phone"

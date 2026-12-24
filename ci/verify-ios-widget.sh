@@ -31,7 +31,9 @@ for target in App MonitorWidget; do
 done
 protection=$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.default-data-protection' ios/App/MonitorWidget/MonitorWidget.entitlements)
 [[ "$protection" == NSFileProtectionComplete ]] || fail 'Missing widget file protection.'
-lipo "$bin" -verify_arch arm64
+arch=arm64
+if [[ "$platform" == iphonesimulator ]]; then arch=x86_64; fi
+lipo "$bin" -verify_arch "$arch"
 case "$platform" in
   iphonesimulator)
     codesign --verify "$ext"
@@ -45,4 +47,4 @@ case "$platform" in
     ;;
   *) fail "Unexpected platform $platform." ;;
 esac
-echo "PASS: embedded MonitorWidget.appex ($platform arm64), Live Activities flag, refresh scheme, versions, extension point and source entitlements."
+echo "PASS: embedded MonitorWidget.appex ($platform $arch), Live Activities flag, refresh scheme, versions, extension point and source entitlements."

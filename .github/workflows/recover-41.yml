@@ -1,0 +1,200 @@
+name: Build 41 Apple recovery and verified release
+on:
+  push:
+    branches: [ci/apple-recovery-41]
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: Cross-build arm64 DMG, verify signature and payload on Intel
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check release source matches the original tag
+        run: |
+          test "$(git rev-parse HEAD^)" = fa039a3f4c0976dcce6de99ee35651f162523b02
+          git diff --exit-code HEAD^ HEAD -- src android ios assets tools tests package.json package-lock.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build and verify macOS arm64 DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          set -euo pipefail
+          npm run dist:mac -- --arm64 --config.mac.identity=-
+          dmg=$(echo release/*.dmg)
+          hdiutil verify "$dmg"
+          mount=$(mktemp -d "$RUNNER_TEMP/monitor-dmg.XXXXXX")
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Sub2Monitor.app"
+          lipo "$app/Contents/MacOS/Sub2Monitor" -verify_arch arm64
+          codesign --verify --deep --strict "$app"
+          node - "$app/Contents/Resources/app.asar" <<'NODE'
+          const fs=require("node:fs"),asar=require("@electron/asar")
+          for(const file of ['dist/app.js','dist/interaction.css','dist/alerts-ux.css','dist/manage.css','dist/ux.css','dist/widget-picker.css','dist/summary-ice.svg','dist/summary-emerald.svg','src/desktop/main.cjs']){
+            if(!asar.extractFile(process.argv[2],file).equals(fs.readFileSync(file)))throw Error(file)
+          }
+          NODE
+          (cd release && shasum -a 256 ./*.dmg > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-mac-arm64
+          if-no-files-found: error
+          path: |
+            release/*.dmg
+            release/SHA256SUMS
+          retention-days: 7
+
+  ios:
+    name: iPhone and iPad smoke test and unsigned device IPA
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - name: Check x86_64 and Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(uname -m) == x86_64 ]] || { echo "::error::Expected x86_64"; exit 1; }
+          if [[ $(uname -m) == x86_64 ]]; then
+            app=$(for path in /Applications/Xcode_26*.app; do
+              [[ $path =~ /Xcode_26(\.[0-9]+){0,2}\.app$ && -x "$path/Contents/Developer/usr/bin/xcodebuild" ]] || continue
+              echo "$path"
+            done | sort -V | tail -n 1)
+            [[ -n "$app" ]] || { echo "::error::No stable Xcode 26 installed"; exit 1; }
+            export DEVELOPER_DIR="$app/Contents/Developer"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
+          version=$(xcodebuild -version)
+          echo "$version"
+          [[ $version =~ ^Xcode[[:space:]]26([.][0-9]+)*[[:space:]] ]] || { echo "::error::Expected Xcode 26"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check release source matches the original tag
+        run: |
+          test "$(git rev-parse HEAD^)" = fa039a3f4c0976dcce6de99ee35651f162523b02
+          git diff --exit-code HEAD^ HEAD -- src android ios assets tools tests package.json package-lock.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run sync
+      - run: npm run check:mobile
+      - name: Smoke test on iPhone and iPad simulators
+        env:
+          BITRISE_DEPLOY_DIR: ${{ runner.temp }}/ios-smoke
+        run: bash ci/bitrise-ios.sh
+      - name: Upload available simulator diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-ios-diagnostics
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/ios-smoke/iOS-start.png
+            ${{ runner.temp }}/ios-smoke/iPadOS-start.png
+            ${{ runner.temp }}/ios-smoke/ios-smoke.txt
+          retention-days: 7
+      - name: Build and verify the unsigned iPhone IPA
+        id: ipa
+        shell: bash
+        env:
+          BITRISE_DEPLOY_DIR: ${{ runner.temp }}/ios-ipa
+        run: |
+          set -euo pipefail
+          bash ci/bitrise-ipa.sh
+          version=$(node -p 'require("./package.json").version')
+          ipa="Sub2Monitor-$version-ios-arm64-unsigned.ipa"
+          cd "$BITRISE_DEPLOY_DIR"
+          test -s "$ipa"
+          test -s iOS-SHA256SUMS
+          # Compare the entire checksum record, including the expected filename.
+          shasum -a 256 "$ipa" | cmp - iOS-SHA256SUMS
+          echo "file=$ipa" >> "$GITHUB_OUTPUT"
+      - name: Upload the IPA and checksum directly
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sub2Monitor-ios-arm64-unsigned
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/ios-ipa/${{ steps.ipa.outputs.file }}
+            ${{ runner.temp }}/ios-ipa/iOS-SHA256SUMS
+          retention-days: 7
+
+  release:
+    needs: [mac, ios]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/v1.3.19
+          persist-credentials: false
+      - name: Confirm tag and source of reused builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = fa039a3f4c0976dcce6de99ee35651f162523b02
+          test "$(gh api repos/BuXianWanYin/Sub2Monitor/actions/runs/51557825390 --jq .head_sha)" = fa039a3f4c0976dcce6de99ee35651f162523b02
+      - name: Collect successful Windows, Intel Mac and signed Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          run-id: 51557825390
+          github-token: ${{ github.token }}
+          pattern: Sub2Monitor-*
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: Sub2Monitor-*
+      - name: Stage only verified distribution files
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version package.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "v1.3.19" == "v$version" ]]
+          mkdir packages
+          base="Sub2Monitor-$version"
+          for arch in arm64 x64; do
+            folder="artifacts/Sub2Monitor-mac-$arch"
+            if [[ -d "$folder/release" ]]; then folder="$folder/release"; fi
+            (cd "$folder" && sha256sum -c SHA256SUMS)
+            cp "$folder/$base-mac-$arch.dmg" packages/
+          done
+          (cd artifacts/Sub2Monitor-android && sha256sum -c SHA256SUMS)
+          cp artifacts/Sub2Monitor-android/app-release.apk "packages/$base-android-release.apk"
+          (cd artifacts/Sub2Monitor-ios-arm64-unsigned && sha256sum -c iOS-SHA256SUMS)
+          cp "artifacts/Sub2Monitor-ios-arm64-unsigned/$base-ios-arm64-unsigned.ipa" packages/
+          cp "artifacts/Sub2Monitor-win/$base-win-x64.exe" packages/
+          (cd packages && sha256sum -c ../ci/android-release.sha256)
+          cd packages
+          for file in *.dmg *.ipa *.exe *.apk; do
+            test -s "$file"
+            sha256sum "$file" > "$file.sha256"
+          done
+          cat *.sha256 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish a new release without replacing existing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.3.19" packages/* --verify-tag \
+            --title "Sub2Monitor v1.3.19" --notes-file docs/release-notes.md
