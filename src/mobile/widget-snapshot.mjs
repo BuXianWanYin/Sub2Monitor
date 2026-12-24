@@ -39,11 +39,15 @@ export function createHomeSnapshot({exactSites=false}={}){
   const frames=createWidgetFrames()
   return function project(list,minutes,costs,now=Date.now()){
     if(!list?.length||![5,15,30,60].includes(minutes)){frames.clear();return null}
-    const entries=[]
+    const entries=[],seen=new Set()
     for(const item of list){
       const {site,frame:f}=item
       if(!site?.enabled||!/^[0-9a-f]{32}$/.test(site.id)||f?.authFailed||
         (site.authMode==='admin'&&site.authenticated===false&&!site.remember))continue
+      // A shared backend can occur under multiple expanded cards. The
+      // snapshot is keyed by station identity, never by the presentation path.
+      if(seen.has(site.id))continue
+      seen.add(site.id)
       let frame=readable(f)&&fresh(f.at,now)?f:null
       if(frame){
         frame=expireGroupBill(frame,now)
@@ -53,12 +57,20 @@ export function createHomeSnapshot({exactSites=false}={}){
         if(!fresh(stamp,now)||billingDay(stamp)!==billingDay(now))
           frame={...frame,tokens:null,today:null,total:null}
       }
-      entries.push({site,frame,history:frame?item.history:[]})
+      const {role,own,parents,includeTraffic,includeCapacity}=item
+      const includeBilling=item.includeBilling!==false&&item.billable!==false
+      entries.push({site,frame,history:frame?item.history:[],role,own,parents,
+        billable:includeBilling,includeTraffic,includeCapacity,includeBilling})
     }
-    const {online,sum}=onlineMetrics(entries)
+    const {online}=onlineMetrics(entries)
     if(!online.length){frames.clear();return null}
+    const traffic=onlineMetrics(online.filter(x=>x.includeTraffic!==false))
+    const billing=onlineMetrics(online.filter(x=>x.includeBilling))
     const allowMoney=costs===true
     const {snapshot,sites}=frames(entries,entries,minutes,allowMoney,false)
+    // When only pools are online the aggregate has no front timestamp.
+    // Still publish their own fresh detail rows, without manufacturing traffic.
+    if(snapshot.at==null)snapshot.at=Math.min(...online.map(x=>x.frame.at))
     // A real manual sample and an automatic poll can share the same time
     // bucket. Keep both timestamps on iOS; multi-site totals still require
     // complete buckets, never a partial or synthetic sum.
@@ -76,7 +88,7 @@ export function createHomeSnapshot({exactSites=false}={}){
         }
         points.push(frame.users)
         sites[i].points=points
-        if(online.length===1)snapshot.points=points
+        if(traffic.online.length===1&&traffic.online[0]===entry)snapshot.points=points
       }
     }
     const options=widgetOptions()
@@ -84,10 +96,10 @@ export function createHomeSnapshot({exactSites=false}={}){
     const details=sites.slice(0,64).map((s,i)=>{
       const f=entries[i].frame
       return {
-        ...s,...options,...metrics(s,f?.tokens,allowMoney,f?.total),
+        ...s,...options,...metrics(s,f?.tokens,allowMoney&&entries[i].includeBilling,f?.total),
         cpu:valid(f?.cpu,100),ram:valid(f?.ram,100),sla:valid(f?.sla,100),ttft:rounded(f?.ttft)
       }
     })
-    return {...snapshot,...options,...metrics(snapshot,sum('tokens'),allowMoney,sum('total')),sites:details}
+    return {...snapshot,...options,...metrics(snapshot,traffic.sum('tokens'),allowMoney,billing.sum('total')),sites:details}
   }
 }

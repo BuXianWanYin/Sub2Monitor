@@ -73,7 +73,7 @@ function end() {
 function control(action) {
   switch (action) {
     case 'pin': win.setAlwaysOnTop(!win.isAlwaysOnTop()); break;
-    case 'minimize': if (tray) win.hide(); else win.minimize(); break;
+    case 'minimize': if (windows || !tray) win.minimize(); else win.hide(); break;
     case 'close': if (tray) win.hide(); else setImmediate(end); break;
     case 'quit': setImmediate(end); break;
     case 'isPinned': break;
@@ -263,6 +263,15 @@ async function start() {
   mainLayout = createMainLayout({screen, folder:app.getPath('userData'), disabled:demo || smoke});
   win = new BrowserWindow(windowOptions());
   mainLayout.attach(win);
+  if (windows) {
+    const drag = require('./panel-drag.cjs').createPanelDrag(win, screen);
+    const onDrag = (event, action, x, y) => {
+      if (isTrusted(event, win, indexUrl)) drag(action, x, y);
+    };
+    ipcMain.on('panel:drag', onDrag);
+    for (const event of ['hide','minimize','blur','maximize']) win.on(event, () => drag('cancel'));
+    win.once('closed', () => ipcMain.removeListener('panel:drag', onDrag));
+  }
   // Tell the renderer to skip dashboard painting, never telemetry or notices.
   // document.hidden alone is unreliable with backgroundThrottling disabled.
   if (!smoke) {

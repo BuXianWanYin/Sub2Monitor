@@ -47,6 +47,7 @@ struct MonitorEntry: TimelineEntry {
     let stats: WidgetStats?
     let rows: [WidgetStats]
     let hidden: Bool
+    let billable: Set<String>?
     let stale: Bool
     let missingSite: Bool
     let missingGroup: Bool
@@ -56,8 +57,10 @@ struct MonitorEntry: TimelineEntry {
     init(_ data: WidgetData?, at date: Date, site: MonitorSite? = nil, hideAmounts requestedHide: Bool = true,
          display: WidgetLocalRefresh.Display = WidgetLocalRefresh.display) {
         self.date = date
-        let hideAmounts = requestedHide || !display.amounts
         let target = WidgetPresentation.refreshID(site?.id)
+        billable = display.billable
+        let eligible = target.map { display.billable?.contains($0) ?? true } ?? (display.billable?.isEmpty != true)
+        let hideAmounts = requestedHide || !display.amounts || !eligible
         refreshID = target
         refreshNote = display.note(for: target, at: date)
         let all = target == nil
@@ -68,8 +71,9 @@ struct MonitorEntry: TimelineEntry {
         missingGroup = data == nil && WidgetData.fileURL == nil
         hidden = hideAmounts
         stats = selected.map { WidgetPresentation.projected($0, hideAmounts: hideAmounts, at: date) }
-        rows = all ? (data?.sites.prefix(3).map {
-            WidgetPresentation.projected($0, hideAmounts: hideAmounts, at: date)
+        rows = all ? (data?.sites.prefix(3).map { row in
+            let excluded = display.billable?.contains(row.id ?? "") == false
+            return WidgetPresentation.projected(row, hideAmounts: hideAmounts || excluded, at: date)
         } ?? []) : []
     }
 }
@@ -380,6 +384,11 @@ private struct MonitorView: View {
     private var medium: Bool { family == .systemMedium }
     private var night: Bool { scheme == .dark }
     private var hideAmounts: Bool { entry.hidden || !showsBackground }
+    private func showMoney(_ stats: WidgetStats) -> Bool {
+        guard !hideAmounts else { return false }
+        guard let id = stats.id else { return true }
+        return entry.billable?.contains(id) ?? true
+    }
 
     var body: some View {
         Group {
@@ -592,7 +601,7 @@ private struct MonitorView: View {
 
     private func spending(_ stats: WidgetStats, size: CGFloat) -> some View {
         HStack(spacing: 4) {
-            if !hideAmounts {
+            if showMoney(stats) {
                 pair("今日", amount(stats.today), size: size)
                 Spacer(minLength: 0)
                 pair("累计", amount(stats.lifetime), size: size)
@@ -877,7 +886,7 @@ private struct MonitorView: View {
             Sparkline(stats: site)
                 .frame(minHeight: 24, maxHeight: .infinity)
             metrics(site, size: 11.5, gap: 3)
-            if !hideAmounts {
+            if showMoney(site) {
                 Divider()
                 HStack(spacing: 4) {
                     pair("今日", amount(site.today), size: 11)

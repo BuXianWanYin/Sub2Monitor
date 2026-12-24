@@ -341,18 +341,54 @@ enum WidgetReading {
         return Array(before.points.suffix(71)) + [n]
     }
 
+    // One scope per unique station, not per parent. Shared capacity contributes once.
+    struct Scope: Codable, Sendable, Equatable {
+        let includeTraffic: Bool
+        let includeCapacity: Bool
+        let includeBilling: Bool
+    }
+
+    // No scopes means a legacy roster. In a grouped roster unknown ids never bill.
+    static func scoped(_ snapshot: WidgetData, scopes: [String: Scope]?) -> WidgetData {
+        guard let scopes else { return snapshot }
+        let rows = snapshot.sites.map { row -> WidgetStats in
+            guard scopes[row.id ?? ""]?.includeBilling != true else { return row }
+            var clean = row
+            clean.today = nil
+            clean.lifetime = nil
+            return clean
+        }
+        var summary = snapshot.summary
+        if !scopes.values.contains(where: { $0.includeBilling }) {
+            summary.today = nil
+            summary.lifetime = nil
+        }
+        return WidgetData(summary: summary, sites: rows)
+    }
+
     // A partial refresh never upgrades the timestamp on unrefreshed rows.
     // Keep the aggregate from the same cohort only; do not mix old and new counters.
-    static func merge(_ previous: WidgetData, updates: [String: WidgetStats]) -> WidgetData {
-        let rows = previous.sites.map { updates[$0.id ?? ""] ?? $0 }
+    static func merge(_ previous: WidgetData, updates: [String: WidgetStats],
+                      scopes: [String: Scope]? = nil) -> WidgetData {
+        let incoming = previous.sites.map { updates[$0.id ?? ""] ?? $0 }
+        let safe = scoped(WidgetData(summary: previous.summary, sites: incoming), scopes: scopes)
+        let rows = safe.sites
         let loaded = rows.filter { updates[$0.id ?? ""] != nil }
-        let old = previous.summary
+        let old = safe.summary
         guard !loaded.isEmpty, loaded.count == old.total, let stamp = loaded.compactMap(\.at).min() else {
             return WidgetData(summary: old, sites: rows)
         }
-        func sum(_ key: KeyPath<WidgetStats, Double?>) -> Double? {
-            let values = loaded.compactMap { $0[keyPath: key] }
-            return values.count == loaded.count ? values.reduce(0, +) : nil
+        func sum(_ key: KeyPath<WidgetStats, Double?>,
+                 including flag: KeyPath<Scope, Bool> = \.includeTraffic) -> Double? {
+            let eligible = loaded.filter { row in
+                guard let scopes else { return true }
+                guard let id = row.id, let scope = scopes[id] else { return false }
+                return scope[keyPath: flag]
+            }
+            let values = eligible.compactMap { $0[keyPath: key] }
+            guard !values.isEmpty, values.count == eligible.count else { return nil }
+            let result = values.reduce(0, +)
+            return result.isFinite ? result : nil
         }
         let users = sum(\.users)
         let line = users.map { points(old, users: $0, at: stamp) } ?? []
@@ -368,8 +404,10 @@ enum WidgetReading {
         }
         func error(_ code: Int) -> Int? { codes.firstIndex(of: code).flatMap { values[$0] } }
         let summary = WidgetStats(id: nil, name: nil, color: nil, online: loaded.count, total: old.total,
-            at: stamp, minutes: old.minutes, users: users, available: sum(\.available), need: sum(\.need),
-            rpm: sum(\.rpm), tpm: sum(\.tpm), today: sum(\.today), lifetime: sum(\.lifetime), tokens: sum(\.tokens),
+            at: stamp, minutes: old.minutes, users: users,
+            available: sum(\.available, including: \.includeCapacity), need: sum(\.need, including: \.includeCapacity),
+            rpm: sum(\.rpm), tpm: sum(\.tpm), today: sum(\.today, including: \.includeBilling),
+            lifetime: sum(\.lifetime, including: \.includeBilling), tokens: sum(\.tokens),
             cpu: nil, ram: nil, sla: nil, ttft: nil, points: line, codes: codes, values: values, limits: old.limits,
             coverage: values.map { $0 == nil ? 0 : loaded.count }, e429: error(429), e529: error(529))
         return WidgetData(summary: summary, sites: rows)
@@ -394,6 +432,7 @@ enum WidgetLocalRefresh {
         let per: Int
         let billingGroup: Int?
         let billingFactor: Double?
+        let scope: WidgetReading.Scope?
     }
     private struct Input: Decodable {
         let id: String
@@ -401,6 +440,16 @@ enum WidgetLocalRefresh {
         let per: Int
         let billingGroup: Int?
         let billingFactor: Double?
+        let includeTraffic: Bool?
+        let includeCapacity: Bool?
+        let includeBilling: Bool?
+
+        func validatedScope() throws -> WidgetReading.Scope? {
+            if includeTraffic == nil && includeCapacity == nil && includeBilling == nil { return nil }
+            guard let includeTraffic, let includeCapacity, let includeBilling,
+                  !includeBilling || includeTraffic else { throw Failure.invalid }
+            return .init(includeTraffic: includeTraffic, includeCapacity: includeCapacity, includeBilling: includeBilling)
+        }
     }
     private struct Settings: Decodable { let sites: [Input]?; let showAmounts: Bool?; let suspend: Bool? }
     private struct Grant: Codable, Sendable { let url: String; let key: String }
@@ -416,6 +465,12 @@ enum WidgetLocalRefresh {
         var messageAt: Date?
         var messageSite: String?
         var ticks = [Tick]()
+
+        var scopes: [String: WidgetReading.Scope]? {
+            var result: [String: WidgetReading.Scope] = [:]
+            for site in sites { result[site.id] = site.scope }
+            return result.isEmpty ? nil : result
+        }
 
         mutating func note(_ text: String?, site: String? = nil) {
             message = text
@@ -467,6 +522,7 @@ enum WidgetLocalRefresh {
         let message: String?
         let target: String?
         let end: Date?
+        var billable: Set<String>? = nil
 
         func note(for id: String?, at time: Date) -> String? {
             guard id == target, let end, time < end else { return nil }
@@ -479,7 +535,8 @@ enum WidgetLocalRefresh {
             return Display(amounts: false, message: nil, target: nil, end: nil)
         }
         return Display(amounts: state.showAmounts, message: state.message, target: state.messageSite,
-                       end: state.messageAt?.addingTimeInterval(90))
+                       end: state.messageAt?.addingTimeInterval(90),
+                       billable: state.scopes.map { Set($0.filter { $0.value.includeBilling }.keys) })
     }
     static var suspended: Bool { (try? load().suspended) != false }
     static var authorizedIDs: Set<String> {
@@ -534,7 +591,7 @@ enum WidgetLocalRefresh {
     }
 
     // Called by the host before publication. Never auto-enrol an existing site.
-    static func sync(_ data: Data) throws -> [String] {
+    static func sync(_ data: Data) throws -> (ids: [String], changed: Bool) {
         let config = try JSONDecoder().decode(Settings.self, from: data)
         if config.suspend == true {
             return try locked {
@@ -545,7 +602,7 @@ enum WidgetLocalRefresh {
                 state.ticks.removeAll()
                 try write(state, to: stateURL)
                 try clearSnapshot()
-                return []
+                return ([], true)
             }
         }
         guard let sites = config.sites, let amounts = config.showAmounts, sites.count <= 64,
@@ -556,18 +613,25 @@ enum WidgetLocalRefresh {
                   (input.billingGroup ?? 1) > 0, (input.billingFactor ?? 1) > 0,
                   (input.billingFactor ?? 1) <= 1 else { throw Failure.invalid }
             return Site(id: input.id, originHash: try hash(input.url), per: input.per,
-                        billingGroup: input.billingGroup, billingFactor: input.billingFactor)
+                        billingGroup: input.billingGroup, billingFactor: input.billingFactor,
+                        scope: try input.validatedScope())
         }.sorted { $0.id < $1.id }
+        guard next.allSatisfy({ $0.scope != nil }) || next.allSatisfy({ $0.scope == nil }) else {
+            throw Failure.invalid
+        }
         return try locked {
             var state = try load()
             let show = amounts && !next.isEmpty
-            if state.suspended || state.sites != next || state.showAmounts != show {
+            let changed = state.suspended || state.sites != next || state.showAmounts != show
+            if changed {
                 let removed = state.sites.filter { old in
                     !next.contains { $0.id == old.id && $0.originHash == old.originHash }
                 }
                 let oldIDs = state.ids
                 // A resumed session must start from its own new snapshot.
-                if state.suspended || !removed.isEmpty { try clearSnapshot() }
+                // Never reuse costs or trends from a different cohort. Keep grants
+                // if only grouping changed; identity and origin are unchanged.
+                if state.suspended || state.sites != next { try clearSnapshot() }
                 state.suspended = false
                 state.invalidate()
                 state.ids.subtract(removed.map(\.id))
@@ -581,7 +645,7 @@ enum WidgetLocalRefresh {
                     try write(redact(snapshot), to: WidgetData.fileURL)
                 }
             }
-            return state.ids.sorted()
+            return (state.ids.sorted(), changed)
         }
     }
 
@@ -598,7 +662,7 @@ enum WidgetLocalRefresh {
                 state.ids.remove(id)
                 state.ticks.removeAll { $0.id == id }
             } else {
-                guard valid(key), state.ids.contains(id) || state.ids.count < 3 else { throw Failure.invalid }
+                guard valid(key), state.ids.contains(id) || state.ids.count < 5 else { throw Failure.invalid }
                 let fields: [String: Any] = [
                     kSecValueData as String: try JSONEncoder().encode(Grant(url: url, key: key)),
                     kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -646,7 +710,8 @@ enum WidgetLocalRefresh {
                 try write(state, to: stateURL)
             }
             if let snapshot {
-                try write(state.showAmounts ? snapshot : redact(snapshot), to: url)
+                let clean = WidgetReading.scoped(snapshot, scopes: state.scopes)
+                try write(state.showAmounts ? clean : redact(clean), to: url)
                 return true
             }
             return try clearSnapshot()
@@ -837,14 +902,19 @@ enum WidgetLocalRefresh {
             guard try load().revision == plan.revision else { return }
             let start = Date()
             let samples = await withTaskGroup(of: Sample.self, returning: [Sample].self) { group in
-                for (site, old) in plan.jobs {
+                var result = [Sample]()
+                // Share the original request deadline and bound in-flight work.
+                for (index, job) in plan.jobs.enumerated() {
+                    if index >= 3, let item = await group.next() { result.append(item) }
+                    if Task.isCancelled || start.timeIntervalSinceNow <= -7 { break }
+                    let (site, old) = job
+                    let show = plan.show && (site.scope?.includeBilling ?? true)
                     group.addTask {
                         guard let auth = try? grant(site) else { return Sample(denied: true) }
                         let client = Client(session: session, grant: auth, started: start)
-                        return await sample(site, old: old, client: client, show: plan.show)
+                        return await sample(site, old: old, client: client, show: show)
                     }
                 }
-                var result = [Sample]()
                 for await item in group { result.append(item) }
                 return result
             }
@@ -856,7 +926,7 @@ enum WidgetLocalRefresh {
                 var rows = [String: WidgetStats]()
                 for item in samples { if let row = item.row, let id = row.id { rows[id] = row } }
                 if !rows.isEmpty {
-                    let merged = WidgetReading.merge(plan.original, updates: rows)
+                    let merged = WidgetReading.merge(plan.original, updates: rows, scopes: state.scopes)
                     try write(plan.show ? merged : redact(merged), to: url)
                     let now = Int64(Date().timeIntervalSince1970 * 1000)
                     state.ticks.removeAll { $0.at < now - 3_600_000 || $0.at > now }

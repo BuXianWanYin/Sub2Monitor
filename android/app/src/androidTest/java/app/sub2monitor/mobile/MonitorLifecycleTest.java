@@ -32,6 +32,27 @@ public class MonitorLifecycleTest {
         fail("Timed out: "+condition);
     }
 
+    @Test public void groupEditorAndLinkedCardsOnMobile() throws Exception {
+        assumeTrue("1".equals(InstrumentationRegistry.getArguments().getString("exerciseMonitor")));
+        try(ActivityScenario<MainActivity> a=ActivityScenario.launch(MainActivity.class)){
+            expect(a,"document.querySelector('#app')?.dataset.ready==='true'");
+            expect(a,"!!document.querySelector('#groupsBtn')");
+            expect(a,"!!document.querySelector('[data-act=preview]')");
+            evaluate(a,"document.querySelector('[data-act=preview]').click()");
+            expect(a,"document.querySelectorAll('.pool-card').length===1");
+            evaluate(a,"document.querySelector('.pg-name').click()");
+            expect(a,"document.querySelectorAll('.pool-card').length===3 && document.querySelectorAll('.pool-card .pg-chart svg').length===3");
+            expect(a,"document.querySelectorAll('.pool-card[data-kind=child] .pg-money:not([hidden])').length===0");
+            expect(a,"document.querySelector('#cards').scrollWidth<=document.querySelector('#cards').clientWidth+1");
+            evaluate(a,"document.querySelector('#groupsBtn').click()");
+            expect(a,"document.querySelectorAll('.pg-setting').length===3");
+            evaluate(a,"document.querySelector('#saveGroups').click()");
+            expect(a,"!document.querySelector('#modal').open");
+            evaluate(a,"document.querySelector('.pg-fold').click()");
+            expect(a,"document.querySelectorAll('.pool-card').length===1 && document.querySelector('#online').innerText.includes('3/3')");
+        }
+    }
+
     // Opt in only on a disposable test emulator. No account, real site or
     // network is needed: exercise the same installed JS/native event bridge.
     @Test public void serviceTicksWithActivityStoppedAndNotificationStopsService() throws Exception {

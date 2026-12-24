@@ -36,14 +36,15 @@ final class Sub2HomeWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func syncRefreshSites(_ call: CAPPluginCall) {
         do {
             let data = try JSONSerialization.data(withJSONObject: call.dictionaryRepresentation)
-            let old = WidgetLocalRefresh.showsAmounts
-            let paused = WidgetLocalRefresh.suspended
-            let previous = WidgetLocalRefresh.authorizedIDs
-            let ids = try WidgetLocalRefresh.sync(data)
-            if old != WidgetLocalRefresh.showsAmounts || previous != Set(ids) || paused != WidgetLocalRefresh.suspended {
-                WidgetCenter.shared.reloadTimelines(ofKind: WidgetData.kind)
+            let result = try WidgetLocalRefresh.sync(data)
+            if result.changed {
+                // Don't delay a freshly grouped snapshot behind the old one.
+                reloadQueue.async { [weak self] in
+                    self?.nextReload = .now()
+                    WidgetCenter.shared.reloadTimelines(ofKind: WidgetData.kind)
+                }
             }
-            call.resolve(["ids": ids])
+            call.resolve(["ids": result.ids])
         } catch {
             call.reject("无法同步小组件站点，请解锁后检查共享空间。")
         }
@@ -60,7 +61,7 @@ final class Sub2HomeWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetData.kind)
             call.resolve(["ids": ids])
         } catch WidgetLocalRefresh.Failure.invalid {
-            call.reject("请检查站点与受限管理 Key，最多授权三个站点。")
+            call.reject("请检查站点与受限管理 Key，最多授权五个站点。")
         } catch {
             call.reject("请解锁并检查共享钥匙串权限。")
         }

@@ -13,7 +13,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
     <img src="docs/images/dashboard-light.png" width="960" alt="Sub2Monitor 演示面板：顶部汇总并发、容量和费用，左侧对比三个站点的趋势，右侧按时间列出告警">
   </picture>
-  <p><sub>v1.3.16 · 内置演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
+  <p><sub>v1.3.17 · 内置演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
 </div>
 
 Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) 管理接口。无需部署采集服务，也不需要 SSH 或数据库权限。客户端只读取监控数据，不修改站点调度或服务端账单。
@@ -24,15 +24,15 @@ Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) �
 
 ## 下载与安装
 
-[**v1.3.16 · 移动端 Build 38**](https://github.com/BuXianWanYin/Sub2Monitor/releases/tag/v1.3.16)　[版本记录](https://github.com/BuXianWanYin/Sub2Monitor/releases)　[SHA-256 校验清单](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/SHA256SUMS)
+[**v1.3.17 · 移动端 Build 39**](https://github.com/BuXianWanYin/Sub2Monitor/releases/tag/v1.3.17)　[版本记录](https://github.com/BuXianWanYin/Sub2Monitor/releases)　[SHA-256 校验清单](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.17/SHA256SUMS)
 
 | 系统 | 安装包 | 安装前须知 |
 | --- | --- | --- |
-| Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
-| macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
-| macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
-| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-android-release.apk) | 可覆盖升级 1.3.15 正式版。旧调试版签名不同，请先备份配置。 |
-| iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.16/Sub2Monitor-1.3.16-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
+| Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.17/Sub2Monitor-1.3.17-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
+| macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.17/Sub2Monitor-1.3.17-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
+| macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.17/Sub2Monitor-1.3.17-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
+| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.17/Sub2Monitor-1.3.17-android-release.apk) | 可覆盖升级 1.3.15 正式版。旧调试版签名不同，请先备份配置。 |
+| iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.17/Sub2Monitor-1.3.17-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
 
 <details>
 <summary>如何校验下载文件？</summary>
@@ -42,7 +42,7 @@ Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) �
 **Windows · PowerShell**
 
 ```powershell
-$file = 'Sub2Monitor-1.3.16-win-x64.exe'
+$file = 'Sub2Monitor-1.3.17-win-x64.exe'
 $expected = ((Get-Content "$file.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 不匹配'
@@ -53,7 +53,7 @@ if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
 **macOS · 终端**（以 Apple 芯片为例）
 
 ```sh
-shasum -a 256 -c Sub2Monitor-1.3.16-mac-arm64.dmg.sha256
+shasum -a 256 -c Sub2Monitor-1.3.17-mac-arm64.dmg.sha256
 ```
 
 </details>
@@ -76,6 +76,14 @@ shasum -a 256 -c Sub2Monitor-1.3.16-mac-arm64.dmg.sha256
 | 上游错误明细、报错账号名和额外错误码计数 | 按需增加 `ops.errors.read` |
 
 受限管理 Key 通常以 `adm_sc_` 开头，不能用模型调用 Key 代替。站点需开启运维监控并支持相应接口。管理员账号本身可能有写权限，分发给同事时请使用各自的受限授权。
+
+## 前端与号池分组
+
+进入 **分组**，为站点设置「前端」「后端号池」或「独立」。一个后端可以关联多个前端。点击前端名称展开完整号池卡片，再次点击收起。拖动告警分隔条，趋势图随可用空间调整，过长的列表可滚动。
+
+- **折叠** 仅影响显示；**隐藏并暂停** 才会停止对应站点采样、汇总和告警。
+- 启用分组后，流量取前端，费用只看勾选的计费前端，容量按关联站点去重。仅在前端自报的可用量不含后端库存时启用「计入本站自有号池」。
+- 分组保存在当前设备。已有五个同名站点时可选用 S2 → P1、P2、P3，S4 → 自有号池的模板，确认后点「保存分组」。不需要跨设备复制授权。[查看统计口径](docs/monitoring.md#前端分组与共享号池)
 
 ## 桌面挂件与手机小组件
 

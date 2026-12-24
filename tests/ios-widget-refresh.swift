@@ -65,4 +65,47 @@ do {
     let data = try JSONEncoder().encode(both)
     precondition(WidgetData.decode(data, now: now)?.sites.count == 2)
     print("PASS: widget refresh billing, date, availability, partial freshness, full totals and real points.")
+    // Two fronts, three backend pools (one shared). Front B owns a pool;
+    // A does not. Incoming rows intentionally carry backend costs to verify
+    // both exclusion from billing and per-site redaction.
+    let pools = ["c","d","e"].map { String(repeating: $0, count: 32) }
+    let ids = [a,b] + pools
+    let summary = WidgetStats(id: nil, name: nil, color: nil, online: 5, total: 5,
+        at: stale, minutes: 5, users: 8, available: 20, need: 4, rpm: 24, tpm: 68, today: 10,
+        lifetime: 10, tokens: 200, cpu: nil, ram: nil, sla: nil, ttft: nil, points: [8],
+        codes: [429,529], values: [5,nil], limits: nil, coverage: [5,0], e429: 5, e529: nil)
+    let five = WidgetData(summary: summary, sites: ids.map { row($0, stale, 4, 5) })
+    let changes = Dictionary(uniqueKeysWithValues: ids.enumerated().map { index, id in
+        (id, row(id, time, Double(index+3), Double(index+1)))
+    })
+    let frontA = R.Scope(includeTraffic: true, includeCapacity: false, includeBilling: true)
+    let frontB = R.Scope(includeTraffic: true, includeCapacity: true, includeBilling: true)
+    let pool = R.Scope(includeTraffic: false, includeCapacity: true, includeBilling: false)
+    var roles = [a: frontA, b: frontB]
+    for id in pools { roles[id] = pool }
+    let grouped = R.merge(five, updates: changes, scopes: roles)
+    let totals = grouped.summary
+    precondition(totals.online == 5 && totals.total == 5 && totals.users == 7 && totals.points == [8,7])
+    precondition(totals.today == 3 && totals.lifetime == 3 && totals.tokens == 200)
+    precondition(totals.available == 20 && totals.need == 4 && totals.rpm == 24 && totals.tpm == 68)
+    precondition(totals.e429 == 5 && grouped.sites.count == 5)
+    let own = grouped.sites[2]
+    precondition(own.users == 5 && own.points == [5] && own.available == 5 && own.tokens == 100)
+    precondition(own.today == nil && own.lifetime == nil && own.cpu == 25 && own.ttft == 250)
+    let activity = MonitorActivityAttributes.ContentState(totals)
+    precondition(activity.users == 7 && activity.available == 20 && activity.points == [8,7])
+    let partial = R.merge(five, updates: [pools[0]: changes[pools[0]]!], scopes: roles)
+    precondition(partial.summary.at == stale && partial.summary.today == 10)
+    precondition(partial.sites[2].at == time && partial.sites[2].today == nil)
+    roles[b] = R.Scope(includeTraffic: true, includeCapacity: false, includeBilling: false)
+    let limited = R.merge(five, updates: changes, scopes: roles)
+    precondition(limited.summary.today == 1 && limited.summary.available == 15 && limited.summary.users == 7)
+    var missing = changes
+    missing[a] = row(a, time, 3, nil)
+    precondition(R.merge(five, updates: missing, scopes: roles).summary.today == nil)
+    let groupedData = try JSONEncoder().encode(grouped)
+    precondition(WidgetData.decode(groupedData, now: now)?.sites[2].today == nil)
+    precondition(!String(decoding: groupedData, as: UTF8.self).contains("includeBilling"))
+    print("PASS: grouped Apple widget totals, own/shared pools, single site, Live Activity and redaction.")
+
 }

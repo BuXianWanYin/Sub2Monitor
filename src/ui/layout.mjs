@@ -57,12 +57,20 @@ function billingFields(ready,sum,costs){
 // sampling cadences must never pick up stale values from another send.
 function frameBuilder(minutes,costs,reuse){
  const plans=new Map(),charts=[]
- function frame(list,selected=''){
+ function frame(list,selected='',universe=list){
   const target=list.filter(x=>x.site.enabled!==false&&(!selected||x.site.id===selected))
-  const {online:ready,sum}=onlineMetrics(target)
+  const complete=onlineMetrics(target)
+  const fronts=target.filter(x=>x.role==='front')
+  const split=!selected&&fronts.length>0
+  const ids=new Set(fronts.map(x=>x.site.id))
+  const allSites=!selected && universe===list
+  const scoped=allSites && target.some(x=>typeof x.includeTraffic==='boolean')
+  const {online:ready,sum}=scoped?onlineMetrics(target.filter(x=>x.includeTraffic===true)):split?onlineMetrics(fronts):complete
+  const capacity=scoped?onlineMetrics(target.filter(x=>x.includeCapacity===true)):split?onlineMetrics(universe.filter(x=>x.own&&ids.has(x.site.id)||x.parents?.some(id=>ids.has(id)))):complete
+  const bills=onlineMetrics(target.filter(x=>x.billable!==false && x.includeBilling!==false))
   const at=ready.length&&ready.every(i=>Number.isFinite(i.frame.at))?Math.min(...ready.map(i=>i.frame.at)):null
   const users=sum('users')
-  const {coverage,ok,online,...errors}=onlineErrors(ready,minutes)
+  const {coverage,ok,online,...errors}=onlineErrors(complete.online,minutes)
   const cached=reuse?.(ready)
   const points=cached||[]
   if(!cached&&at!=null&&users!=null){
@@ -84,9 +92,9 @@ function frameBuilder(minutes,costs,reuse){
    }
   }
   const single=selected&&target.length?target[0].site:null
-  return {name:single?.name||'全站监控',color:single?.color||'#2469f2',online:ready.length,total:target.length,at,
-   users,available:sum('available'),need:sum('need'),
-   rpm:sum('rpm'),tpm:sum('tpm'),...billingFields(ready,sum,costs),coverage,...errors,points,minutes}
+  return {name:single?.name||'全站监控',color:single?.color||'#2469f2',online:complete.online.length,total:target.length,at,
+   users,available:capacity.sum('available'),need:capacity.sum('need'),
+   rpm:sum('rpm'),tpm:sum('tpm'),...billingFields(bills.online,bills.sum,costs),coverage,...errors,points,minutes}
  }
  function finish(){
   for(const [item,slots] of plans){
@@ -125,7 +133,7 @@ export function widgetFrames(list,subset,minutes,costs){
 function projectFrames(list,subset,minutes,costs,reuse){
  const batch=frameBuilder(minutes,costs,reuse)
  const snapshot=batch.frame(list)
- const combined=subset===list?snapshot:batch.frame(subset)
+ const combined=subset===list?snapshot:batch.frame(subset,'',list)
  const sites=list.map(x=>({id:x.site.id,...batch.frame([x],x.site.id)}))
  batch.finish()
  return {snapshot,combined,sites}

@@ -97,4 +97,107 @@ public class WidgetManualRefreshTest {
             assertEquals(0,WidgetGrants.load(c).getJSONObject("grants").length());
         } finally { WidgetGrants.sync(c,config(false)); }
     }
+
+    private static final String C="cccccccccccccccccccccccccccccccc";
+    private static final String D="dddddddddddddddddddddddddddddddd";
+    private static final String E="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    private static final String F="ffffffffffffffffffffffffffffffff";
+
+    private JSONObject grouped() throws Exception {
+        JSONObject conf=config(true,A,B,C,D,E);
+        JSONArray sites=conf.getJSONArray("sites");
+        for(int i=0;i<sites.length();i++) {
+            // A routes to C/D/E; B has its own account pool and also uses D.
+            sites.getJSONObject(i)
+                    .put("role",i<2?"front":"pool")
+                    .put("billable",i<2)
+                    .put("own",i==1)
+                    .put("parents",i<2?new JSONArray():i==3?new JSONArray().put(A).put(B):new JSONArray().put(A))
+                    .put("includeTraffic",i<2)
+                    .put("includeBilling",i<2)
+                    .put("includeCapacity",i!=0);
+        }
+        return conf;
+    }
+
+    @Test public void sharedPoolCountedOnceAndDoesNotBill() throws Exception {
+        try {
+            JSONObject conf=grouped();
+            WidgetGrants.sync(c,conf);
+            for(String id:new String[]{A,B,C,D,E}) set(id,FIXTURE);
+            assertEquals(5,WidgetGrants.sync(c,conf).length());
+            JSONObject data=WidgetGrants.load(c);
+            assertFalse(data.getJSONObject("sites").getJSONObject(D).has("parents"));
+            long end=SystemClock.elapsedRealtime()+7000;
+            AtomicInteger calls=new AtomicInteger();
+            WidgetSnapshot root=WidgetManualRefresh.sample(data,"",null,end,(cfg,key,prev,limit)->{
+                calls.incrementAndGet();
+                assertEquals(cfg.getBoolean("includeBilling"),cfg.getBoolean("showAmounts"));
+                return read(cfg,key,prev,limit);
+            }).summary;
+            assertNotNull(root);
+            assertEquals(5,calls.get());
+            assertEquals(5,root.sites.size());
+            assertEquals(42,root.users);
+            assertEquals(6,root.rpm);
+            assertEquals(44,root.tpm);
+            assertEquals(46,root.tokens);
+            assertEquals(4,root.available);
+            assertEquals(8,root.need);
+            assertEquals(200,root.today,0.01);
+            assertEquals(800,root.lifetime,0.01);
+            assertEquals(5,root.value(0));  // per-site errors still include backends
+            assertArrayEquals(new long[]{42},root.points);
+            assertEquals(-1,root.find(D).sample.today,0);
+            WidgetManualRefresh.Result one=WidgetManualRefresh.sample(data,D,root,end,WidgetManualRefreshTest::read);
+            assertNotNull(one.site);
+            assertNull(one.summary);
+            assertEquals(21,one.site.sample.users);
+            assertEquals(-1,one.site.sample.lifetime,0);
+
+            conf.getJSONArray("sites").getJSONObject(1).put("includeBilling",false).put("billable",false);
+            assertEquals(5,WidgetGrants.sync(c,conf).length());
+            root=WidgetManualRefresh.sample(WidgetGrants.load(c),"",null,end,WidgetManualRefreshTest::read).summary;
+            assertEquals(42,root.users);
+            assertEquals(100,root.today,0);
+            assertEquals(400,root.lifetime,0);
+            assertEquals(-1,root.find(B).sample.today,0);
+            conf.put("showAmounts",false);
+            WidgetGrants.sync(c,conf);
+            root=WidgetManualRefresh.sample(WidgetGrants.load(c),"",null,end,WidgetManualRefreshTest::read).summary;
+            assertEquals(-1,root.today,0);
+            assertEquals(-1,root.find(A).sample.today,0);
+        } finally { WidgetGrants.sync(c,config(false)); }
+    }
+
+    @Test public void emptyScopesAndGrantLimit() throws Exception {
+        try {
+            WidgetGrants.sync(c,config(true,A,B,C,D,E,F));
+            for(String id:new String[]{A,B,C,D,E}) set(id,FIXTURE);
+            try {
+                set(F,FIXTURE);
+                fail("Six grants are not supported");
+            } catch (IllegalArgumentException expected) {}
+            JSONObject conf=grouped();
+            JSONArray sites=conf.getJSONArray("sites");
+            for (int i=0;i<sites.length();i++) sites.getJSONObject(i)
+                    .put("includeBilling",false).put("includeCapacity",false).put("includeTraffic",false);
+            assertEquals(5,WidgetGrants.sync(c,conf).length());
+            WidgetSnapshot root=WidgetManualRefresh.sample(WidgetGrants.load(c),"",null,
+                    SystemClock.elapsedRealtime()+6000,WidgetManualRefreshTest::read).summary;
+            assertEquals(-1,root.users);
+            assertEquals(-1,root.tokens);
+            assertEquals(-1,root.available);
+            assertEquals(-1,root.need);
+            assertEquals(0,root.points.length);
+            assertEquals(-1,root.today,0);
+            assertEquals(21,root.find(C).sample.users);
+            sites.getJSONObject(0).put("includeBilling","yes");
+            try {
+                WidgetGrants.sync(c,conf);
+                fail("Invalid preferences must not fall through to legacy billing");
+            } catch (IllegalArgumentException expected) {}
+            assertFalse(WidgetGrants.load(c).has("grants"));
+        } finally { WidgetGrants.sync(c,config(false)); }
+    }
 }

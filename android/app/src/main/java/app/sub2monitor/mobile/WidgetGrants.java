@@ -22,7 +22,26 @@ final class WidgetGrants {
     private static final String FILE = "widget_grants_v1";
     private static final String FORMAT = "AES/GCM/NoPadding";
     private static final int MAX_SITES = 64;
-    private static final int MAX_GRANTS = 3;
+    // Five separately authorized origins, but at most three network workers.
+    static final int MAX_GRANTS = 5;
+    private static final String[] SCOPES = {"includeTraffic", "includeCapacity", "includeBilling"};
+
+    private static void copyScopes(JSONObject site, JSONObject item) throws Exception {
+        // Preserve legacy (all three absent) snapshots. Never interpret a partial
+        // new declaration as a legacy origin that contributes to everything.
+        if (!site.has("role") && !site.has("billable") && !site.has("own") && !site.has("parents")
+                && !site.has("includeTraffic") && !site.has("includeCapacity") && !site.has("includeBilling"))
+            return;
+        for (String key : SCOPES) {
+            Object flag = site.opt(key);
+            if (!(flag instanceof Boolean)) throw new IllegalArgumentException();
+            item.put(key, flag);
+        }
+        // Never persist redundant parent lists or site objects in the grant.
+        if (site.has("role") && !"front".equals(site.optString("role"))
+                || Boolean.FALSE.equals(site.opt("billable")))
+            item.put("includeBilling", false);
+    }
 
     private static SecretKey key(boolean create) throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
@@ -94,6 +113,7 @@ final class WidgetGrants {
                 String id=site.getString("id"), url=site.getString("url");
                 if (!id.matches("[a-f0-9]{32}") || sites.has(id) || !WidgetReadClient.origin(url)) throw new IllegalArgumentException();
                 JSONObject item = new JSONObject(site,new String[]{"id","url","name","color","per","billingGroup","billingFactor"});
+                copyScopes(site,item);
                 String name = item.optString("name","").trim();
                 if (name.isEmpty() || name.codePointCount(0,name.length())>24 || name.matches(".*[\\p{Cntrl}].*"))
                     item.put("name","站点 " + (i+1));

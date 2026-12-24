@@ -167,7 +167,7 @@ final class WidgetManualRefresh {
                 ids.add(id);
             }
         }
-        if(ids.size()>3 || ids.isEmpty()) return new Result("请选择单站");
+        if(ids.size()>WidgetGrants.MAX_GRANTS || ids.isEmpty()) return new Result("请选择单站");
         List<Future<WidgetSnapshot.Site>> tasks=new ArrayList<>();
         List<WidgetSnapshot.Site> rows=new ArrayList<>();
         try {
@@ -175,6 +175,9 @@ final class WidgetManualRefresh {
                 JSONObject cfg=new JSONObject(sites.getJSONObject(id).toString());
                 for(String field:new String[]{"minutes","codes","limits","showAmounts"})
                     cfg.put(field,data.opt(field));
+                // Suppress both secondary group-cost reads and widget amounts.
+                // Non-billing sites still need rate and token data for their cards.
+                if (!included(cfg,"includeBilling")) cfg.put("showAmounts",false);
                 String key=grants.getString(id);
                 WidgetSnapshot.Site prev=individual(id,prior);
                 tasks.add(readers.submit(() -> {
@@ -199,6 +202,10 @@ final class WidgetManualRefresh {
         return result;
     }
 
+    private static boolean included(JSONObject cfg, String field) {
+        return !cfg.has(field) || Boolean.TRUE.equals(cfg.opt(field));
+    }
+
     private static long add(long a,long b){return a<0 || b<0 ? -1 : a+b;}
     private static double money(double a,double b){return a<0 || b<0 ? -1 : a+b;}
     private static WidgetSnapshot aggregate(JSONObject data,List<WidgetSnapshot.Site> rows,WidgetSnapshot old) throws Exception {
@@ -220,14 +227,33 @@ final class WidgetManualRefresh {
             }
             values[i]=count; coverage[i]=covered;
         }
+        boolean traffic=false, capacity=false, bills=false;
+        JSONObject sites=data.getJSONObject("sites");
+        // The app resolves active parents. Each station ID appears just once in
+        // this roster, even if its pool card is rendered under several fronts.
         for(WidgetSnapshot.Site site:rows){
             WidgetSnapshot row=site.sample;
+            JSONObject cfg=sites.getJSONObject(site.id);
             at=Math.min(at,row.at);
-            users=add(users,row.users); available=add(available,row.available); need=add(need,row.need);
-            rpm=add(rpm,row.rpm);tpm=add(tpm,row.tpm);tokens=add(tokens,row.tokens);
-            today=money(today,row.today); lifetime=money(lifetime,row.lifetime);
+            if (included(cfg,"includeTraffic")) {
+                traffic=true;
+                users=add(users,row.users);
+                rpm=add(rpm,row.rpm);tpm=add(tpm,row.tpm);tokens=add(tokens,row.tokens);
+            }
+            if (included(cfg,"includeCapacity")) {
+                capacity=true;
+                available=add(available,row.available); need=add(need,row.need);
+            }
+            if (included(cfg,"includeBilling")) {
+                bills=true;
+                today=money(today,row.today); lifetime=money(lifetime,row.lifetime);
+            }
             e429=add(e429,row.e429);e529=add(e529,row.e529);
         }
+        // Empty scope means unavailable, not a measured zero.
+        if (!traffic) users=rpm=tpm=tokens=-1;
+        if (!capacity) available=need=-1;
+        if (!bills) today=lifetime=-1;
         WidgetSnapshot root=WidgetSnapshot.make(System.currentTimeMillis(),at,rows.size(),rows.size(),
             first.minutes,users,available,need,e429,e529);
         if(root==null||!root.select(codes,values,limits,coverage))throw new IllegalArgumentException();

@@ -1,12 +1,30 @@
 import {widgetIdentity} from './android-widget.mjs'
 import {pairOf,limitOf} from '../core/codes.mjs'
 
+// Do not spread the station into the native grant. Only validated grouping
+// fields accompany the existing explicit widget authorization payload.
+function scopeFields(s,ids){
+ const fields={}
+ if(['front','pool','solo'].includes(s.role))fields.role=s.role
+ for(const key of ['billable','own','includeTraffic','includeCapacity','includeBilling']){
+  if(typeof s[key]==='boolean')fields[key]=s[key]
+ }
+ if(Array.isArray(s.parents))fields.parents=[...new Set(s.parents.filter(id=>
+   typeof id==='string'&&id!==s.id&&ids.has(id)))]
+ return fields
+}
+
 // The extension never receives a stored app credential, login or session.
 // Only a deliberately entered scoped key may be written, using platform secure storage.
 export function refreshConfig(sites,show,suspend=false,android=null){
- const scope=sites.filter(s=>s.enabled&&/^[a-f0-9]{32}$/.test(s.id)).slice(0,64)
+ const ids=new Set(),scope=[]
+ for(const s of sites){
+  if(!s.enabled||typeof s.id!=='string'||!/^[a-f0-9]{32}$/.test(s.id)||ids.has(s.id))continue
+  ids.add(s.id);scope.push(s)
+  if(scope.length===64)break
+ }
  const config={suspend,showAmounts:show===true&&!suspend,sites:suspend?[]:scope.map((s,i)=>({
-  ...(android?widgetIdentity(s,i):{}),
+  ...(android?widgetIdentity(s,i):{}),...scopeFields(s,ids),
   id:s.id,url:s.url,per:s.per,...(s.billingGroup?{billingGroup:s.billingGroup,billingFactor:s.billingFactor}:{})
  }))}
  if(android&&!suspend){
@@ -58,7 +76,7 @@ export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTM
   open(head('原地刷新授权')+'<div id="widgetGrant" class="panel">'+
    (sites.length?'<label>选择站点'+selectHTML('accessSite',sites.map(s=>[s.id,s.name]),sites[0].id,'选择站点')+'</label>'+
     '<div id="accessTarget" class="dim"></div><label>组件专用受限 Key<input type="password" id="widgetKey" maxlength="512" spellcheck="false" autocapitalize="none" autocomplete="new-password" placeholder="adm_sc_…"></label>'+
-    '<p>仅用于桌面独立刷新，不共享主程序登录。最多授权 3 个站点。</p>':'<p>请先登录并启用站点</p>')+
+    '<p>仅用于桌面独立刷新，不共享主程序登录。最多授权 5 个站点。</p>':'<p>请先登录并启用站点</p>')+
    '<p id="accessNote" role="status"></p><div class="row">'+btn('grant-back','返回',null,'big soft')+
    (sites.length?'<div class="grow"></div>'+btn('grant-revoke','移除授权',null,'big danger')+btn('grant-save','保存',null,'big primary'):'')+
    '</div></div>')
@@ -91,7 +109,7 @@ export function makeWidgetAccess({nativeWidget,open,head,btn,esc,modal,selectHTM
     if(!Array.isArray(res?.ids))throw Error()
     grants=new Set(res.ids)
     if(area.isConnected){showSite();note.textContent=remove?'已移除授权':'已保存，请在主屏点刷新验证'}
-   }catch{note.textContent='保存失败，请检查权限或授权站点数量（最多 3 个）'}
+   }catch{note.textContent='保存失败，请检查权限或授权站点数量（最多 5 个）'}
    finally{key='';select.disabled=field.disabled=save.disabled=revoke.disabled=false}
   }
   save.onclick=()=>apply(false)
