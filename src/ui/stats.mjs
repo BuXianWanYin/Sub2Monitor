@@ -2,9 +2,10 @@
 export const slaTone=n=>!Number.isFinite(n)||n<0||n>=95?'normal':n<90?'critical':'warning'
 export const slaHint=n=>slaTone(n)==='critical'?' · 低于 90%':slaTone(n)==='warning'?' · 低于 95%':''
 export const minAccounts=(n,per)=>n==null||!Number.isInteger(per)||per<=0?null:Math.ceil(n/per)
+const groupedInteger=new Intl.NumberFormat('en-US',{maximumFractionDigits:0})
 export function format(n,short=false){
  if(!Number.isFinite(n))return '—'
- if(!short)return n.toLocaleString('en-US',{maximumFractionDigits:0})
+ if(!short)return groupedInteger.format(n)
  const suffix=['','k','M','B','T']
  let i=0
  while(n>=999.995&&i<4){i++;n/=1000}

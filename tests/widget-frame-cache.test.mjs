@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createWidgetFrames,widgetFrames} from '../src/ui/layout.mjs'
 import {createPicker} from '../src/ui/widget-picker.mjs'
+import {setChoices} from '../src/ui/error-options.mjs'
 
 function fixtures(){
  return [10,10,10].map((interval,n)=>({
@@ -80,6 +81,54 @@ test('cached trends equal a cold rebuild for gaps, edits, rollover, cadence, pri
  compare([])
  list.length=0
  compare()
+})
+
+test('front minima follow traffic, not shared capacity, even when trends are cached',()=>{
+ const build=createWidgetFrames(),list=fixtures(),[a,b,pool]=list
+ Object.assign(a,{role:'front',own:false})
+ Object.assign(b,{role:'front',own:true})
+ Object.assign(pool,{role:'pool',parents:[a.site.id,b.site.id]})
+ a.frame.available=99;b.frame.available=11;pool.frame.available=24
+ a.frame.users=41;b.frame.users=21;pool.frame.users=400
+ const first=build(list,[a,pool],60,true)
+ assert.deepEqual([first.snapshot.available,first.snapshot.need],[35,3+2])
+ assert.deepEqual([first.combined.available,first.combined.need],[24,3])
+ assert.deepEqual(first.sites.map(x=>[x.available,x.need]),[[99,3],[11,2],[24,20]])
+ for(const entry of list){
+  entry.includeTraffic=entry.role==='front'
+  entry.includeCapacity=entry!==a
+ }
+ a.site.per=10
+ pool.site.per=1
+ const next=build(list,[a],60,true)
+ assert.deepEqual(next.snapshot.points,first.snapshot.points)
+ assert.deepEqual([next.snapshot.available,next.snapshot.need],[35,5+2])
+ assert.deepEqual([next.combined.available,next.combined.need],[24,5])
+ const backend=build(list,[pool],60,true).combined
+ assert.deepEqual([backend.available,backend.need],[24,400])
+})
+
+test('summary coverage tracks selected fronts independently of cached trends and pool details',t=>{
+ setChoices({pair:[503,429,502,529]});t.after(()=>setChoices({}))
+ const build=createWidgetFrames(),list=fixtures(),[a,b,pool]=list
+ a.role=b.role='front';pool.role='pool'
+ Object.assign(a.frame,{e429:1,ex2:0,ex3:3})
+ Object.assign(b.frame,{e429:2,ex2:null,ex3:4})
+ Object.assign(pool.frame,{e429:50,e529:null,ex2:22,ex3:30})
+ const counts=f=>[f.online,f.errorOnline,f.coverage,f.e429,f.e529,f.ex2,f.ex3]
+ const first=build(list,[a,pool],60,true)
+ assert.deepEqual(counts(first.snapshot),[3,2,[2,2,1,2],3,6,null,7])
+ assert.deepEqual(counts(first.combined),[2,1,[1,1,1,1],1,3,0,3])
+ assert.deepEqual(counts(first.sites[2]),[1,1,[1,0,1,1],50,null,22,30])
+ b.frame.ex2=6
+ const next=build(list,[pool],60,true)
+ assert.deepEqual(next.snapshot.points,first.snapshot.points)
+ assert.deepEqual(counts(next.snapshot),[3,2,[2,2,2,2],3,6,6,7])
+ assert.deepEqual(counts(next.combined),[1,0,[0,0,0,0],null,null,null,null])
+ a.frame.authFailed=true;b.frame.minutes=5
+ assert.deepEqual(counts(build(list,list,60,true).snapshot),[2,1,[0,0,0,0],null,null,null,null])
+ b.site.enabled=false
+ assert.deepEqual(counts(build(list,list,60,true).snapshot),[1,0,[0,0,0,0],null,null,null,null])
 })
 
 test('large lists and arbitrary iterables fall back without retaining obsolete trends',()=>{

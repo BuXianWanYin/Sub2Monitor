@@ -222,7 +222,8 @@ public final class MonitorWidgetPlugin extends Plugin {
         WidgetSnapshot s = WidgetSnapshot.make(now,
             data.opt("at"), data.opt("online"), data.opt("total"), data.opt("minutes"),
             data.opt("users"), data.opt("available"), data.opt("need"),
-            data.opt("e429"), data.opt("e529"));
+            data.opt("e429"), data.opt("e529"),
+            data.has("errorOnline") ? data.opt("errorOnline") : data.opt("online"));
         if (s == null) return null;
         if (data.has("codes")) {
             if (!s.select(numbers(data, "codes"), numbers(data, "values"),

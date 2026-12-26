@@ -15,7 +15,7 @@ for (const nativeDir of [android, ios]) {
   assert.equal(native.server.cleartext, false)
   assert.equal(native.ios.webContentsDebuggingEnabled, false)
   assert.equal(native.android.webContentsDebuggingEnabled, false)
-  for (const name of ['index.html', 'app.js', 'styles.css', 'icon.png', 'summary-ice.svg', 'summary-emerald.svg', 'layout.css', 'board.css', 'glass-select.css', 'widget-picker.css','stations.css','ocean.css','prism.css','surface.css','measure.css','error-options.css','interaction.css','billing-picker.css','manage.css','alerts-ux.css','ux.css']) {
+  for (const name of ['index.html', 'app.js', 'styles.css', 'icon.png', 'summary-ice.svg', 'summary-emerald.svg', 'layout.css', 'board.css', 'glass-select.css', 'widget-picker.css','stations.css','ocean.css','prism.css','surface.css','measure.css','error-options.css','interaction.css','billing-picker.css','manage.css','alerts-ux.css','ux.css','theme.js','board-glass.css','dialog-glass.css']) {
     const expected = await readFile(config.webDir + '/' + name)
     const actual = await readFile(nativeDir + '/public/' + name)
     assert.ok(actual.equals(expected), nativeDir + ' is out of date; sync again: ' + name)

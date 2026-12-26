@@ -209,3 +209,4 @@ export function renderStations(cards,items,{minutes=5,costs=true,usage=false,sor
   }
   if(focused&&document.activeElement!==focused&&cards.contains(focused))focused.focus({preventScroll:true})
 }
+renderStations.release=cards=>tables.delete(cards)

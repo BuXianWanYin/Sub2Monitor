@@ -5,7 +5,7 @@ const path=require('node:path')
 const {pathToFileURL}=require('node:url')
 const {cleanAccount}=require('../core/alerts.mjs')
 const example='sample+alert@example.invalid'
-const sparseIdleMs=60000,burstIdleMs=180000
+const sparseIdleMs=12000,burstIdleMs=45000,burstWindowMs=60000
 
 function sanitize(data){
  if(!Array.isArray(data))return []
@@ -137,7 +137,7 @@ function newToast({BrowserWindow,screen,ipcMain,clipboard,partition,dist,source,
   // Count a combined batch or two displays within one minute as a burst.
   // Only a hidden window is reaped. Keep no address or event history here.
   const now=Date.now()
-  const recent=lastShown!==null&&now>=lastShown&&now-lastShown<=sparseIdleMs
+  const recent=lastShown!==null&&now>=lastShown&&now-lastShown<=burstWindowMs
   retention=queued.length>1||recent?burstIdleMs:sparseIdleMs
   lastShown=now
   active=true

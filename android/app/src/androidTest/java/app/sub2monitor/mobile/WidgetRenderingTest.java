@@ -74,6 +74,40 @@ public class WidgetRenderingTest {
         assertTrue(Color.alpha(image.getPixel(156, 30)) > 0);
         assertEquals(0, Color.alpha(image.getPixel(60, 30)));
     }
+
+    @Test public void reapplyReleasesHiddenStatsRingsAndCapacity() {
+        Context c = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        long now = System.currentTimeMillis();
+        WidgetSnapshot sample = WidgetSnapshot.make(now, now, 1, 1, 5, 342, 456, 123, 1, 2);
+        WidgetSnapshot row = WidgetSnapshot.make(now, now, 1, 1, 5, 342, 456, 123, 1, 2);
+        row.cpu = 53;
+        row.ram = 82;
+        row.ttft = 1250;
+        sample.sites.add(new WidgetSnapshot.Site("single", "S1", row));
+        sample.points = new long[]{222, 342};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            View card = MonitorWidgetProvider.render(c, sample).apply(c, new FrameLayout(c));
+            android.widget.ImageView cpu = card.findViewById(R.id.single_cpu_ring);
+            android.widget.ImageView ram = card.findViewById(R.id.single_ram_ring);
+            android.widget.ImageView graph = card.findViewById(R.id.widget_graph);
+            assertNotNull(cpu.getDrawable());
+            assertNotNull(ram.getDrawable());
+            assertNotNull(graph.getDrawable());
+            assertTrue(allText(card).contains("TTFT 1.25s"));
+            assertTrue(allText(card).contains("456"));
+            MonitorWidgetProvider.render(c, null).reapply(c, card);
+            assertNull(cpu.getDrawable());
+            assertNull(ram.getDrawable());
+            assertNull(graph.getDrawable());
+            assertFalse(allText(card).contains("TTFT 1.25s"));
+            assertFalse(allText(card).contains("456"));
+            assertFalse(allText(card).contains("342"));
+            MonitorWidgetProvider.render(c, sample).reapply(c, card);
+            assertNotNull(cpu.getDrawable());
+            assertTrue(allText(card).contains("TTFT 1.25s"));
+        });
+    }
+
     @Test public void fourSizesAllowIndependentSelectionsAndPrivacy() throws Exception {
         long now = System.currentTimeMillis();
         int[][] sizes = {{152,152},{332,152},{332,332},{648,332}};

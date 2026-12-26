@@ -2,6 +2,9 @@ package app.sub2monitor.mobile;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.TimeZone;
 import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,7 +15,7 @@ final class WidgetSnapshot {
     static final long MAX_AGE_MS = 180000L;
     static final long CLOCK_SKEW_MS = 5000L;
     private static final long MAX_COUNT = 9007199254740991L;
-    final long at, online, total, minutes;
+    final long at, online, total, minutes, errorOnline;
     final long users, available, need, e429, e529;
     static final class Site {
         final String id, name;
@@ -111,8 +114,8 @@ final class WidgetSnapshot {
         coverage = new long[n];
         for (int i = 0; i < n; i++) {
             long k = count(covered[i]);
-            coverage[i] = k >= 0 && k <= online ? k : 0;
-            values[i] = coverage[i] == online ? count(totals[i]) : -1;
+            coverage[i] = k >= 0 && k <= errorOnline ? k : 0;
+            values[i] = errorOnline > 0 && coverage[i] == errorOnline ? count(totals[i]) : -1;
             limits[i] = limit(thresholds[i]);
         }
         return true;
@@ -129,9 +132,10 @@ final class WidgetSnapshot {
     }
 
     private WidgetSnapshot(long at, long online, long total, long minutes, long users,
-                           long available, long need, long e429, long e529) {
+                           long available, long need, long e429, long e529, long errorOnline) {
         this.at = at;
         this.online = online;
+        this.errorOnline = errorOnline;
         this.total = total;
         this.minutes = minutes;
         this.users = users;
@@ -140,7 +144,7 @@ final class WidgetSnapshot {
         this.e429 = e429;
         this.e529 = e529;
         values = new long[]{e429, e529};
-        coverage = new long[]{e429 < 0 ? 0 : online, e529 < 0 ? 0 : online};
+        coverage = new long[]{e429 < 0 ? 0 : errorOnline, e529 < 0 ? 0 : errorOnline};
     }
 
     // Deliberately reject strings, booleans, JSON null, NaN, negative and fractional counts.
@@ -153,26 +157,48 @@ final class WidgetSnapshot {
     static WidgetSnapshot make(long now, Object time, Object online, Object total,
                                Object minutes, Object users, Object available, Object need,
                                Object e429, Object e529) {
+        return make(now,time,online,total,minutes,users,available,need,e429,e529,online);
+    }
+
+    static WidgetSnapshot make(long now, Object time, Object online, Object total,
+                               Object minutes, Object users, Object available, Object need,
+                               Object e429, Object e529, Object errorOnline) {
         long at = count(time), n = count(online), all = count(total), m = count(minutes);
+        long sources = count(errorOnline);
+        if (sources < 0 || sources > n) sources = 0;
         if (n <= 0 || n > all || all > 9999 || !isFresh(now, at)
                 || !(m == 5 || m == 15 || m == 30 || m == 60)) return null;
         return new WidgetSnapshot(at, n, all, m, count(users), count(available), count(need),
-                count(e429), count(e529));
+                sources > 0 ? count(e429) : -1, sources > 0 ? count(e529) : -1, sources);
     }
 
     static boolean isFresh(long now, long at) {
         return at > 0 && now - at < MAX_AGE_MS && at - now <= CLOCK_SKEW_MS;
     }
 
+    // Shared by the main thread, bridge and manual refresh worker. java.text
+    // formatters are mutable; never expose them or retain a Context here.
+    private static final DecimalFormat SHORT = new DecimalFormat("0.#", DecimalFormatSymbols.getInstance(Locale.US));
+    private static final DecimalFormat PRECISE = new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(Locale.US));
+    private static final SimpleDateFormat CLOCK = new SimpleDateFormat("HH:mm:ss", Locale.US);
+    private static final String[] UNITS = {"", "k", "M", "B", "T", "P"};
+
+    static synchronized String decimal(double value, boolean precise) {
+        return (precise ? PRECISE : SHORT).format(value);
+    }
+
+    static synchronized String time(long at) {
+        CLOCK.setTimeZone(TimeZone.getDefault());
+        return CLOCK.format(new Date(at));
+    }
+
     static String compact(long value) {
         if (value < 0) return "—";
         if (value < 100000) return Long.toString(value);
-        String[] suffix = {"", "k", "M", "B", "T", "P"};
         double n = value;
         int unit = 0;
-        while (n >= 999.95 && unit < suffix.length - 1) { n /= 1000; unit++; }
-        return new DecimalFormat("0.#", DecimalFormatSymbols.getInstance(Locale.US)).format(n)
-                + suffix[unit];
+        while (n >= 999.95 && unit < UNITS.length - 1) { n /= 1000; unit++; }
+        return decimal(n, false) + UNITS[unit];
     }
 
     boolean shortage() {

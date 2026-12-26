@@ -23,6 +23,7 @@ struct WidgetStats: Codable, Sendable {
     let values, limits: [Int?]?
     let coverage: [Int]?
     let e429, e529: Int?
+    var errorOnline: Int? = nil  // Older snapshots use online as the denominator.
 
     var sampledAt: Date? {
         at.map { Date(timeIntervalSince1970: Double($0) / 1000) }
@@ -147,6 +148,16 @@ extension MonitorActivityAttributes: ActivityAttributes {}
 // Also exercised by the macOS host checks. A partial outage must not turn
 // an all-sites widget into a seemingly healthy single-site view.
 enum WidgetPresentation {
+    // Reuse only immutable styles, never a reading or a rendered amount.
+    static let whole = FloatingPointFormatStyle<Double>().precision(.fractionLength(0))
+    static let fraction = FloatingPointFormatStyle<Double>().precision(.fractionLength(0...2))
+    private static let cents = FloatingPointFormatStyle<Double>().precision(.fractionLength(2))
+
+    static func amount(_ value: Double?, precise: Bool) -> String {
+        guard let value else { return "—" }
+        return "$" + value.formatted(precise || value < 1_000 ? cents : whole)
+    }
+
     // A missing configured station must never broaden a tap to every station.
     static func refreshID(_ selection: String?) -> String? {
         selection == "all" ? nil : selection
@@ -378,26 +389,41 @@ enum WidgetReading {
         guard !loaded.isEmpty, loaded.count == old.total, let stamp = loaded.compactMap(\.at).min() else {
             return WidgetData(summary: old, sites: rows)
         }
-        func sum(_ key: KeyPath<WidgetStats, Double?>,
-                 including flag: KeyPath<Scope, Bool> = \.includeTraffic) -> Double? {
-            let eligible = loaded.filter { row in
-                guard let scopes else { return true }
+        func sources(_ flag: KeyPath<Scope, Bool>) -> [WidgetStats] {
+            guard let scopes else { return loaded }
+            return loaded.filter { row in
                 guard let id = row.id, let scope = scopes[id] else { return false }
                 return scope[keyPath: flag]
             }
-            let values = eligible.compactMap { $0[keyPath: key] }
-            guard !values.isEmpty, values.count == eligible.count else { return nil }
-            let result = values.reduce(0, +)
+        }
+        // Reuse cohorts for this snapshot only. A missing reading still invalidates its sum.
+        let traffic = sources(\.includeTraffic)
+        let capacity = sources(\.includeCapacity)
+        let billing = sources(\.includeBilling)
+        func sum(_ eligible: [WidgetStats], _ key: KeyPath<WidgetStats, Double?>) -> Double? {
+            guard !eligible.isEmpty else { return nil }
+            var result = 0.0
+            for row in eligible {
+                guard let value = row[keyPath: key] else { return nil }
+                result += value
+            }
             return result.isFinite ? result : nil
         }
-        let users = sum(\.users)
+        let users = sum(traffic, \.users)
         let line = users.map { points(old, users: $0, at: stamp) } ?? []
         let codes = old.codes ?? [429, 529]
+        var coverage: [Int] = []
         let values: [Int?] = codes.map { code in
-            var total = 0
-            for row in loaded {
+            let readings: [Int] = traffic.compactMap { row in
                 guard let i = row.codes?.firstIndex(of: code), let counts = row.values,
-                      i < counts.count, let n = counts[i], n <= Int.max - total else { return nil }
+                      i < counts.count, let n = counts[i], n >= 0 else { return nil }
+                return n
+            }
+            coverage.append(readings.count)
+            guard !traffic.isEmpty, readings.count == traffic.count else { return nil }
+            var total = 0
+            for n in readings {
+                guard n <= Int.max - total else { return nil }
                 total += n
             }
             return total
@@ -405,11 +431,11 @@ enum WidgetReading {
         func error(_ code: Int) -> Int? { codes.firstIndex(of: code).flatMap { values[$0] } }
         let summary = WidgetStats(id: nil, name: nil, color: nil, online: loaded.count, total: old.total,
             at: stamp, minutes: old.minutes, users: users,
-            available: sum(\.available, including: \.includeCapacity), need: sum(\.need, including: \.includeCapacity),
-            rpm: sum(\.rpm), tpm: sum(\.tpm), today: sum(\.today, including: \.includeBilling),
-            lifetime: sum(\.lifetime, including: \.includeBilling), tokens: sum(\.tokens),
+            available: sum(capacity, \.available), need: sum(traffic, \.need),
+            rpm: sum(traffic, \.rpm), tpm: sum(traffic, \.tpm), today: sum(billing, \.today),
+            lifetime: sum(billing, \.lifetime), tokens: sum(traffic, \.tokens),
             cpu: nil, ram: nil, sla: nil, ttft: nil, points: line, codes: codes, values: values, limits: old.limits,
-            coverage: values.map { $0 == nil ? 0 : loaded.count }, e429: error(429), e529: error(529))
+            coverage: coverage, e429: error(429), e529: error(529), errorOnline: traffic.count)
         return WidgetData(summary: summary, sites: rows)
     }
 }

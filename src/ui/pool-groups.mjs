@@ -1,4 +1,4 @@
-import {summarize,readable} from './stats.mjs'
+import {summarize,onlineMetrics} from './stats.mjs'
 
 const defaults = name => /^s[24]$/i.test(String(name).trim())
 // Explicit local template. Do not assign pools from names on launch.
@@ -51,7 +51,7 @@ export function snapshot(map){
  return {v:1,nodes:[...map.values()].map(({id,role,own,bill,parents,open})=>({id,role,own,bill,parents:[...parents],open}))}
 }
 export function projection(sites,map){
- const enabled=sites.filter(s=>s.enabled!==false)
+ const enabled=[...new Map(sites.filter(s=>s.enabled!==false).map(s=>[s.id,s])).values()]
  const fronts=enabled.filter(s=>map.get(s.id)?.role==='front')
  const parents=new Set(fronts.map(s=>s.id))
  const frontMode=[...map.values()].some(n=>n.role==='front')
@@ -67,8 +67,9 @@ export function groupTotals(sites,map,rows){
  const {traffic,billing,resources}=projection(sites,map)
  const result=summarize(traffic,rows)
  const price=summarize(billing,rows)
- const capacity=summarize(resources,rows)
- return {...result,today:price.today,total:price.total,available:capacity.available,need:capacity.need}
+ // Each request already appears at its front. Pool membership changes supply, never demand.
+ const {sum}=onlineMetrics(resources.map(site=>({site,frame:rows.get(site.id)?.frame})))
+ return {...result,today:price.today,total:price.total,available:sum('available')}
 }
 export function groupBoard(entries, map,expandedSearch=false){
  const items=[]
@@ -90,8 +91,21 @@ export function groupBoard(entries, map,expandedSearch=false){
  }
  return items
 }
+// Group stock is shared across the board and alert checks. Never sum pool minimums.
+export function poolSupply(pools){
+ const byId=new Map()
+ for(const item of pools)byId.set(item.site.id,item)
+ const sources=[...byId.values()]
+ const {online,sum}=onlineMetrics(sources)
+ return {sources,online:online.length,available:sum('available')}
+}
 export function poolCapacity(pools){
- const online=pools.filter(p=>readable(p.frame))
- const sum=fn=>online.length&&online.every(p=>Number.isFinite(fn(p)))?online.reduce((a,p)=>a+fn(p),0):null
- return {online:online.length,available:sum(p=>p.frame.available),need:sum(p=>p.need)}
+ const {online,available}=poolSupply(pools)
+ return {online,available}
+}
+export function frontAvailable(site,sites,map,rows){
+ const front=map.get(site.id)
+ if(!front||front.role!=='front'||site.enabled===false)return null
+ const pools=sites.filter(s=>s.enabled!==false&&(s.id===site.id?front.own:map.get(s.id)?.parents.includes(site.id)))
+ return poolSupply(pools.map(site=>({site,frame:rows.get(site.id)?.frame}))).available
 }

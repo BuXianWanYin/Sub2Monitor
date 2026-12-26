@@ -108,17 +108,17 @@ function shownCount(s,i){
 function readoutCache(){
  let last,entries=[],errorText,stamp,load,rates,amount,title
  return (s,mode)=>{
-  const codes=codeSet(s),compact=document.body.dataset.codeCols
+  const codes=codeSet(s),compact=document.body.dataset.codeCols,errorOnline=s.errorOnline??s.online
   const reset=!last||last.mode!==mode||last.compact!==compact||entries.length!==codes.length
   if(reset)entries=[]
   let changed=reset
   for(let i=0;i<codes.length;i++){
    const code=codes[i],value=quantity(s,i),limit=s.limits?.[i],coverage=s.coverage?.[i],old=entries[i]
-   if(old&&old.code===code&&old.value===value&&old.limit===limit&&old.coverage===coverage&&old.online===s.online)continue
-   const covered=s.online?(coverage??(value==null?0:s.online))+'/'+s.online+' 在线站点':'无在线站点'
+   if(old&&old.code===code&&old.value===value&&old.limit===limit&&old.coverage===coverage&&old.errorOnline===errorOnline)continue
+   const covered=errorOnline?(coverage??(value==null?0:errorOnline))+'/'+errorOnline+' 在线站点':'无在线站点'
    const detail=code+' × '+fmt(value)+'（'+covered+'）'
    const alarm=Number.isSafeInteger(limit)&&limit>0&&Number.isFinite(value)&&value>=limit?'true':'false'
-   entries[i]={code,value,limit,coverage,online:s.online,detail,alarm,display:shownCount(s,i)}
+   entries[i]={code,value,limit,coverage,errorOnline,detail,alarm,display:shownCount(s,i)}
    changed=true
   }
   if(changed)errorText=entries.map(x=>x.detail).join('，')

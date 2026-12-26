@@ -1,3 +1,4 @@
+import {actionLabel} from './controls.mjs'
 import {widgetOptions} from './error-options.mjs'
 import {createWidgetFrames,widgetFrames} from './layout.mjs'
 import {format,readable} from './stats.mjs'
@@ -77,7 +78,7 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
   let mode=state.mode==='site'?'vertical':state.mode
   const selected=()=>mode==='site'?independent:combo
   const segment=key=>'<button type="button" data-layout="'+key+'">'+modes[key]+'</button>'
-  const choices=list.map(({site},i)=>'<button type="button" data-pos="'+i+'" role="checkbox">'+dot(site)+'<b>'+escape(site.name)+'</b><span class="wp-value"></span><span class="wp-live"></span><span class="wp-tick">'+icon('ok',13)+'</span></button>').join('')
+  const choices=list.map(({site},i)=>'<button type="button" data-pos="'+i+'" role="checkbox">'+dot(site)+'<b>'+escape(site.name)+'</b><span class="wp-value"></span><span class="wp-live"></span><span class="wp-tick"></span></button>').join('')
   open(head('桌面挂件')+
    '<div id="widgetPanel"><div class="wp-label">显示方式<button type="button" id="wpMore" aria-controls="wpLegacy">更多布局 '+icon('arrow',13)+'</button></div>'+
    '<div class="wp-tabs">'+primary.map(segment).join('')+'</div><div id="wpLegacy" class="wp-tabs" hidden>'+segment('overview')+segment('bar')+'</div>'+
@@ -117,7 +118,7 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
     b.setAttribute('aria-checked',String(set.has(ids[i])))
     b.querySelector('.wp-live').textContent=state.detached.includes(ids[i])?'独立显示':''
    })
-   $('#wpAll').textContent=n===ids.length?'取消全选':'全选'
+   actionLabel($('#wpAll'),'all',n===ids.length?'取消全选':'全选')
    const mini=$('.ux-miniatures')
    const chosen=list.filter(row=>set.has(row.site.id))
    const signature=mode+':'+chosen.map(x=>x.site.id).join(',')
@@ -127,9 +128,9 @@ export function createPicker({host,modal,open,dismiss,inform,icon,head,read}){
    }
    hint.textContent=limit?'最多同时打开 24 个挂件':!n?'请选择站点':single?'每站一个独立窗口':state.open?'总览已开启':''
    close.hidden=single?!openCount:!state.open
-   close.textContent=single?'关闭已选 ('+openCount+')':'关闭总览'
+   actionLabel(close,'close',single?'关闭已选 ('+openCount+')':'关闭总览')
    submit.disabled=!n||limit
-   submit.textContent=single?(count?'打开 '+count+' 个挂件':'显示已选挂件'):state.open?'应用布局':'打开挂件'
+   actionLabel(submit,'screen',single?(count?'打开 '+count+' 个挂件':'显示已选挂件'):state.open?'应用布局':'打开挂件')
    paintValues()
   }
 

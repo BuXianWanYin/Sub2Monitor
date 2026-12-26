@@ -1,7 +1,7 @@
 import {slotCode,hot,slots} from './error-options.mjs'
 import {health} from './health.mjs'
 import {format,formatRPM,exactRPM,slaTone,slaHint,readable} from './stats.mjs'
-import {poolCapacity} from './pool-groups.mjs'
+import {poolSupply} from './pool-groups.mjs'
 import {cachedBill} from './render-cache.mjs'
 
 const store=new WeakMap()
@@ -51,15 +51,41 @@ function mount(cards,entry){
  field(charges,'today','今日');field(charges,'total','累计');field(charges,'tokens','Token')
  return {row,head,name,role,alias,state,fold,more,min,fields,chart,errors,charges}
 }
+// Entries are recreated even for unchanged samples. Keep only ordered scalar
+// inputs, not entries (which may carry histories) or mutable frame references.
+function capacityDetail(prev,front,items){
+ if(!items)return null
+ if(prev?.front===front&&prev.parts.length===items.length){
+  let i=0
+  for(;i<items.length;i++){
+   const {site,frame}=items[i],p=prev.parts[i]
+   if(p.id!==site.id||p.name!==site.name||p.enabled!==site.enabled||
+      p.readable!==readable(frame)||!Object.is(p.available,frame?.available))break
+  }
+  if(i===items.length)return prev
+ }
+ const parts=items.map(({site,frame})=>({id:site.id,name:site.name,enabled:site.enabled,
+  readable:readable(frame),available:frame?.available}))
+ const {sources,online,available}=poolSupply(items)
+ const breakdown=sources.map(({site,frame})=>{
+  const label=(site.id===front?'自有 · ':'关联 · ')+site.name
+  return label+'：'+(!readable(frame)?'离线（未计入）':Number.isFinite(frame.available)?num(frame.available):'—（暂无可用数）')
+ }).join('\n')
+ return {front,parts,online,available,count:sources.length,breakdown}
+}
 function update(ref,e,opts){
- const {site,frame,children=[],pools=[],role,bill,parent,show,shared}=e
+ const {site,frame,children=[],role,bill,parent,show,shared}=e
  const {row,head,name,alias,state,fold,more,min,fields,chart,errors,charges}=ref
  const f=frame||{},front=role==='front'
- const capacity=e.capacity?poolCapacity(e.capacity):null
- const avail=capacity?capacity.available:f.available,need=capacity?capacity.need:e.need
+ // Filtered cards may hide some children. Explain the same distinct sources
+ // as the total, including changes where the sum happens to stay the same.
+ const capacity=capacityDetail(ref.capacity,site.id,e.capacity)
+ const avail=capacity?capacity.available:f.available,need=readable(frame)?e.need:null
  const delta=Number.isFinite(avail)&&Number.isFinite(need)?avail-need:null
  const stamp=t=>t?new Date(t).toTimeString().slice(0,8):'待同步'
- const count=children.length,online=children.filter(t=>readable(t.frame)).length
+ const count=children.length
+ let online=0
+ for(const child of children)if(readable(child.frame))online++
  const type=parent?'child':front?'front':'solo'
  const color=/^#[0-9a-f]{6}$/i.test(site.color)?site.color:'#167aff'
  const status=health(site,frame)
@@ -68,8 +94,8 @@ function update(ref,e,opts){
  const alarms=slots.map(k=>hot(slotCode(k),f['e'+k])).join()
  const linked=show?children.map(child=>row.id+':'+child.site.id).join(' '):''
  const signature=[e.key,type,color,site.name,site.starred,tag,status,bill,show,linked,count,online,avail,need,opts.minutes,opts.usage,opts.costs,codeKey,alarms,e.last,e.own,site.per].join('|')
- if(ref.signature===signature&&ref.frame===frame&&ref.graph===e.chart)return
- ref.signature=signature;ref.frame=frame
+ if(ref.capacity===capacity&&ref.signature===signature&&ref.frame===frame&&ref.graph===e.chart)return
+ ref.capacity=capacity;ref.signature=signature;ref.frame=frame
  row.dataset.kind=type
  row.classList.toggle('pg-last',!!e.last)
  row.style.setProperty('--color',color)
@@ -110,7 +136,9 @@ function update(ref,e,opts){
  value('users',num(f.users),'实时并发 '+num(f.users)+' · '+stamp(f.sampleAt||f.at))
  value('rpm',formatRPM(f.rpm),'RPM '+exactRPM(f.rpm)+' · '+stamp(f.statsAt))
  value('tpm',short(f.tpm),'TPM '+num(f.tpm)+' · '+stamp(f.statsAt))
- value('avail',num(avail),(delta===null?'':(delta<0?'缺 '+num(-delta):'余量 +'+num(delta))+' · ')+(capacity?'按号池去重 · '+capacity.online+'/'+pools.length+' 在线'+(e.own?' · 含本站自有号池':''):'每号 '+site.per+' 并发'))
+ const supply=capacity?'按号池去重 · '+capacity.online+'/'+capacity.count+' 在线'+(e.own?' · 含本站自有号池':'')+
+  ' · 最低仅按前端并发计算（每号 '+site.per+'）\n'+(capacity.breakdown||'暂无关联或自有号池'):'每号 '+site.per+' 并发'
+ value('avail',num(avail),(delta===null?'':(delta<0?'缺 '+num(-delta):'余量 +'+num(delta))+' · ')+supply)
  set(min,' / '+num(need));fields.avail.classList.toggle('pg-low',delta<0)
  for(const k of ['cpu','ram']){
   const x=f[k]
@@ -181,3 +209,4 @@ export function renderPools(cards,items,opts){
  if(focused!==document.activeElement&&cards.contains(focused))focused.focus({preventScroll:true})
  return reflow
 }
+renderPools.release=cards=>store.delete(cards)

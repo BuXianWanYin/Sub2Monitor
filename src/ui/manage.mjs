@@ -1,3 +1,4 @@
+import {glassControls} from './controls.mjs'
 import {preset,projection,snapshot,topology} from './pool-groups.mjs'
 import {summarize,readable} from './stats.mjs'
 import {cachedBill} from './render-cache.mjs'
@@ -90,7 +91,7 @@ export function managerUI({esc,icon,head,btn,open,modal}){
     (caption?'<small>'+esc(caption)+'</small>':'')+'</span>'
   }
   const button=(action,text,cls='mg-link',attrs='')=>'<button type="button" class="'+cls+'" data-mg="'+action+'" '+attrs+'>'+text+'</button>'
-  const chip=(action,id,label,on,parent='')=>button(action,(on&&action==='parent'?icon('ok',13):'')+esc(label),'mg-chip',
+  const chip=(action,id,label,on,parent='')=>button(action,esc(label),'mg-chip',
    'data-site="'+esc(id)+'" data-parent="'+esc(parent)+'" aria-pressed="'+on+'"')
   const footer=(action,label)=>'<div id="groupError" class="bad" role="alert"></div><div class="actions">'+button('cancel','取消')+
     '<div class="grow"></div>'+button(action,label,'big primary')+'</div>'
@@ -125,7 +126,7 @@ export function managerUI({esc,icon,head,btn,open,modal}){
    return section('选择站点')+'<div class="mg-picks">'+sites.map(t=>chip('pick',t.id,t.name,t.id===picked)).join('')+'</div>'+
     section('站点类型')+'<div class="listbox">'+roles.map(([key,label,desc,shape])=>
      button('role','<span class="mg-icon">'+icon(shape,18)+'</span><span class="mg-name"><b>'+label+'</b><small>'+desc+'</small></span>'+
-     '<span class="mg-check">'+(key===role?icon('ok',14):'')+'</span>','mg-row mg-option','data-role="'+key+'" aria-pressed="'+(key===role)+'"')).join('')+'</div>'+
+     '<span class="mg-check" aria-hidden="true"></span>','mg-row mg-option','data-role="'+key+'" aria-pressed="'+(key===role)+'"')).join('')+'</div>'+
     section('当前归属')+'<div class="listbox"><div class="mg-row">'+station(s)+tags(n)+'<span class="mg-aside">'+esc(hint)+'</span></div></div>'+
     note('应用后返回号池归属，保存归属后生效。')+footer('apply','应用角色')
   }
@@ -136,7 +137,7 @@ export function managerUI({esc,icon,head,btn,open,modal}){
     '<div class="actions">'+button('cancel','取消')+'<div class="grow"></div>'+btn('pool-settings','设置前端',null,'big primary')+'</div>'
    const options=list.map(s=>{
     const on=draft.get(s.id).bill
-    return button('bill','<span class="mg-check">'+(on?icon('ok',14):'')+'</span>'+station(s)+
+    return button('bill','<span class="mg-check" aria-hidden="true"></span>'+station(s)+
      (s.billingGroup?'<span class="mg-tag rate">分组折算</span>':'')+'<strong data-amount></strong>','mg-row mg-option',
      'data-site="'+esc(s.id)+'" role="checkbox" aria-checked="'+on+'"')
    })
@@ -169,6 +170,7 @@ export function managerUI({esc,icon,head,btn,open,modal}){
   function paint(source){
    const top=modal.scrollTop
    box.innerHTML=(role?rolesPanel():billing?bills():pools())
+   glassControls(box)
    if(billing)updatePreview()
    if(!source)return
    const same=[...box.querySelectorAll('[data-mg]')].find(b=>['mg','site','parent','role'].every(k=>b.dataset[k]===source.dataset[k]))

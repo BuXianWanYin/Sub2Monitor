@@ -1,13 +1,16 @@
+import {createFreshness,patchText,sourceAge,markLate} from './freshness.mjs'
+import {startupRoster,deadline} from './startup.mjs'
 import {version as appVersion} from '../../package.json'
 import {showBillingPicker,validBillingSelection} from './billing-picker.mjs'
 import {makeWidgetAccess} from '../mobile/widget-access.mjs'
 import {prepareDialog} from './compat.mjs'
+import {protectSiteEdits} from './edit-guard.mjs'
 import {slaTone,slaHint} from './stats.mjs'
 import {expandFrame} from '../core/frame-delta.mjs'
 import {billingDay} from '../core/group-cost.mjs'
 import {choices,setChoices,widgetOptions,slots,slotCode,projectErrors,hot,codeName,codesForRequest,popupItems,errorOptions} from './error-options.mjs'
 import {renderPrism} from './prism.mjs'
-import {groupKey,topology,snapshot,projection,groupTotals,groupBoard} from './pool-groups.mjs'
+import {frontAvailable,groupKey,topology,snapshot,projection,groupTotals,groupBoard} from './pool-groups.mjs'
 import {managerUI,mergeManagement} from './manage.mjs'
 import {renderPools} from './pool-cards.mjs'
 import {renderStations} from './stations.mjs'
@@ -25,7 +28,8 @@ import { widgetPanel, refreshResult } from '../mobile/widget-panel.mjs'
 import { webService } from '../web/pwa.mjs'
 import { takeNotice, aggregateFallback } from './notices.mjs'
 import releaseConfig from '../../updates.json'
-import { createFeed, merge, localEvents, filteredRows, totals, coverageText } from './alert-feed.mjs'
+import { createFeed, merge, sampleEvents, filteredRows, errorSummary, coverageText } from './alert-feed.mjs'
+import {bindAlertStats} from './alert-stats.mjs'
 import { mobileBridge } from '../mobile/bridge.mjs'
 import { formatRPM, exactRPM, minAccounts, summarize, format, appendPoint, readable } from './stats.mjs'
 import { demoData, demoHistory, demoFrame } from './demo.mjs'
@@ -33,8 +37,12 @@ const $=s=>document.querySelector(s), app=$('#app'), cards=$('#cards'), modal=$(
 const web=typeof __PWA__!=='undefined'&&__PWA__
 const host=web?null:window.sub2
 prepareDialog(modal,app)
-const palette=['#00b978','#087dff','#9843ff','#ef8b20','#ee5776','#008ca8']
+import {glassControls,glyph,themePicker,actionLabel} from './controls.mjs'
+import {colorPicker,trendColor,nextColor,pickColor} from './trend-colors.mjs'
+import {hoverPoint,visibleTrends,updateComparison} from './trend-inspect.mjs'
 const paths={
+ undo:'M3 4v6h6M4 9a9 9 0 1 1 0 7' ,
+ grid:'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
  network:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4m-6 4v-4h12v4',
  layers:'M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5',
  screen:'M3 4h18v13H3zM12 17v4m-4 0h8',wallet:'M20 9V6H4a2 2 0 0 1 0-4h13v4M2 4v15a2 2 0 0 0 2 2h16v-5m2-6h-6v6h6z',
@@ -58,7 +66,11 @@ const paths={
 const icon=(name,n=16)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>'
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(a,label,code,cls='ico',txt=false)=>'<button type="button" class="'+cls+'" data-act="'+a+'" aria-label="'+esc(label)+'" title="'+esc(label)+'">'+(code?icon(code):'')+(txt||!code?esc(label):'')+'</button>'
-const option=(a,label,code)=>btn(a,label,code,'option',true)
+const option=(a,label,code)=>{
+ const selected=code==='ok'
+ const shape=selected?(a.startsWith('range-')?'clock':a==='pick-group'?'network':a==='pick-site'?'pulse':'list'):code
+ return btn(a,label,shape,'option',true).replace('class="option"','class="option" aria-pressed="'+selected+'"')
+}
 const help=(label,body)=>'<details class="more-info"><summary>'+esc(label)+'</summary>'+body+'</details>'
 const head=(title,back=false)=>'<div class="section-head">'+(back?btn('sites','站点管理','back'):'')+'<h2 id="panelTitle">'+esc(title)+'</h2><div class="grow"></div>'+btn('dismiss','关闭','x')+'</div>'
 const clock=t=>new Date(t).toTimeString().slice(0,8)
@@ -69,6 +81,7 @@ let call,offline=false,preview=false,locked=false,sites=[],epoch=0,rangeMin=+pre
 if(![5,15,30,60].includes(rangeMin))rangeMin=5
 let costs=pref('cost',true)!==false,pin=false,job=0,sequence=0
 let rows=new Map(),frameTimer,hideTimer
+let loadingRoster=!!host,emptyProbe=false,rosterUnavailable=false
 let dashboardVisible=true,desktopWide=false,hasTray=true,usageOpen=pref('usage-open',!!host)===true
 $('#title').insertAdjacentHTML('afterbegin',mark)
 $('#summary').innerHTML=buildSummary()
@@ -153,11 +166,14 @@ function inform(text){
 // Native dialog focus trapping and Escape remain intact. Avoid tearing down the
 // menu and the invoking toolbar on every return to an unchanged dashboard.
 let cachedMenu=null,menuReturn=null
+const leaveDirectly=leave=>leave()
+let requestLeave=leaveDirectly
 function open(content,staticMenu=false){
+ requestLeave=leaveDirectly
  clearPending()
  ++sequence
  const reusable=staticMenu&&!!host&&!web
- if(!reusable||content!==cachedMenu||!modal.firstElementChild)modal.innerHTML=content
+ if(!reusable||content!==cachedMenu||!modal.firstElementChild){modal.innerHTML=content;glassControls(modal)}
  cachedMenu=reusable?content:null
  if(modal.open&&menuReturn&&!staticMenu){
   const heading=modal.querySelector('.section-head')
@@ -169,6 +185,7 @@ function open(content,staticMenu=false){
  modal.scrollTop=0
 }
 function dismiss(){
+ requestLeave=leaveDirectly
  menuReturn=null
  clearPending()
  ++sequence
@@ -176,19 +193,17 @@ function dismiss(){
  if(cachedMenu===null)modal.replaceChildren()
 }
 modal.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&(e.target.id==='password'||e.target.id==='code')){e.preventDefault();authenticate(e.target.id==='code'?'verify2fa':'login')}})
-modal.addEventListener('cancel',e=>{
- e.preventDefault()
+function requestDismiss(){
  if(modal.querySelector('#removePrompt'))modal.querySelector('[data-act=cancel-remove]').click()
- else dismiss()
-})
+ else requestLeave(dismiss)
+}
+modal.addEventListener('cancel',e=>{e.preventDefault();requestDismiss()})
 modal.addEventListener('click',e=>{if(e.target===modal){
  const r=modal.getBoundingClientRect()
- if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){
-  if(modal.querySelector('#removePrompt'))modal.querySelector('[data-act=cancel-remove]').click()
-  else dismiss()
- }
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)requestDismiss()
 }})
-const amt=x=>!costs?'••••':x==null?'—':'$'+x.toLocaleString('en-US',{maximumFractionDigits:2,minimumFractionDigits:2})
+const dollars=new Intl.NumberFormat('en-US',{maximumFractionDigits:2,minimumFractionDigits:2})
+const amt=x=>!costs?'••••':x==null?'—':'$'+dollars.format(x)
 const short=x=>format(x,true), num=x=>format(x,false)
 const pct=(x,p=0)=>x==null?'—':x.toFixed(p)+'%'
 const ring=x=>'<i class="ring" style="--v:'+Math.min(100,x??0)+'%;--t:'+(x==null?'#acb6c6':x>=90?'#eb3d50':x>=80?'#ffac0e':'#10b981')+'"></i>'
@@ -363,11 +378,13 @@ handle.addEventListener('keydown',e=>{
  }
 })
 import {eventView,patchEvents} from './event-patch.mjs'
-import {createEventWindow} from './virtual-events.mjs'
-const visibleEvents=createEventWindow(scroll,targets=>{pendingCopy=targets})
+import {createEventWindow,latestButton} from './virtual-events.mjs'
+$('#feedToggle').insertAdjacentHTML('beforebegin','<button id="feedLatest" title="回到最新" aria-controls="events" hidden></button>')
+$('#feedToggle').setAttribute('aria-label','告警记录')
+const visibleEvents=createEventWindow(scroll,targets=>{pendingCopy=targets},latestButton(scroll,$('#feedLatest')))
 function paintLogs(reset=false){
- if(!dashboardVisible)return
- modal.querySelector('#alertRecords')?.refresh()
+ if(!dashboardVisible||loadingRoster)return
+ modal.querySelector('#alertRecords,#alertStats')?.refresh()
  const selected=active().find(s=>s.id===selectedStation)
  if(!selected)selectedStation=''
  const hidePanel=locked||active().length===0
@@ -375,10 +392,11 @@ function paintLogs(reset=false){
  if(panel.hidden){visibleEvents.clear();lastSignature='';return}
  const scopeIds=groupFilter?poolScope(groupFilter):null
  const stations=scopeIds?feedRows().filter(s=>scopeIds.has(s.site.id)):feedRows()
- const t=totals(stations,rangeMin,true)
+ const t=errorSummary(stations,rangeMin,groupMap,selectedStation)
+ const counterScope=selected?selected.name+' · ':t.frontsOnly?'前端 · ':''
  const countsHTML='<span class="period">近 '+range(rangeMin)+'</span>'+
   slots.map(k=>{
-   const title=slotCode(k)+' · '+coverageText(t,k)
+   const title=esc(counterScope)+slotCode(k)+' · '+coverageText(t,k)
    return '<span title="'+title+'" class="'+(hot(slotCode(k),t['e'+k])?'trigger':'')+'">'+slotCode(k)+'</span><b title="'+title+'">'+num(t['e'+k])+'</b>'
   }).join('')
  const countsNode=$('#feedCounts')
@@ -387,7 +405,7 @@ function paintLogs(reset=false){
   countsNode._last=countsHTML
   countsNode.innerHTML=countsHTML
   countsNode.setAttribute('role','group')
-  countsNode.setAttribute('aria-label','近 '+range(rangeMin)+' · '+countText(t))
+  countsNode.setAttribute('aria-label',counterScope+'近 '+range(rangeMin)+' · '+countText(t))
   for(const child of countsNode.children)child.setAttribute('aria-hidden','true')
  }
  if(!$('#foldFeed').firstChild)$('#foldFeed').innerHTML=icon('arrow',16)
@@ -396,7 +414,7 @@ function paintLogs(reset=false){
  $('#feedInfo').classList.toggle('attention',warnings.length>0)
  const info=$('#feedInfo')
  if(!info.firstChild){info.innerHTML=icon('bell',21);info.setAttribute('aria-label','查看告警记录与统计')}
- const description='查看告警记录与统计 · '+range(rangeMin)+' · '+countText(t)
+ const description='查看告警记录与统计 · '+counterScope+range(rangeMin)+' · '+countText(t)
  if(info.title!==description)info.title=description
  const pick=$('#error-list')
  const direct=/^\d{3}$/.test(kind)
@@ -418,7 +436,7 @@ function paintLogs(reset=false){
  const view=eventView(lastSignature?.view,chosen,filter,now,()=>filteredRows(chosen,selectedStation,kind,now,choices.list))
  const events=view.events
  const hint=warnings.length?warnings.map(r=>r.site.name).join('、')+' · '+warnings[0].feed.issue:
-    chosen.some(r=>r.feed.limited)?'每站仅列最新 50 条，总数见上方':''
+    chosen.some(r=>r.feed.limited)?'每站仅列最新 50 条':''
  const note=$('#logNote')
  const hideNote=!warnings.length||kind==='local'
  if(note.hidden!==hideNote)note.hidden=hideNote
@@ -515,6 +533,9 @@ function rollups(site,row){
  if(host&&!preview&&hints.length)host.invoke('notice',{items:hints.map(v=>({siteId:site.id,...v}))}).catch(()=>{})
 }
 function syncAlertRow(site,row){
+ if(!preview)for(const batch of sampleEvents(site,sites,groupMap,rows)){
+  sendNotice(batch.site,batch.feed,'local',batch.items)
+ }
  if(preview)loadDemoRows(site,row)
  else if(row.halt){
   row.feed.rows=[];row.feed.stale=true;row.feed.issue=feedFailure(site,row.frame)
@@ -522,8 +543,6 @@ function syncAlertRow(site,row){
   row.feed.stale=true;row.feed.issue=feedFailure(site,row.frame)
  }else{
   if(row.feed.stale){row.feed.issue='';row.feed.due=0;row.feed.stale=false}
-  localEvents(row.feed,row.frame,row.history,site.per)
-  sendNotice(site,row.feed,'local',row.feed.rows.filter(x=>typeof x.code==='string'&&x.at===row.frame.at))
   fetchLog(site,row)
   if(!row.feed.loading)rollups(site,row)
  }
@@ -585,14 +604,16 @@ function alertPage(content,back){
   h.firstElementChild.onclick=back
  }
 }
-function alertStats(stations,back){
- const t=totals(stations,rangeMin,true)
- alertPage(head('告警统计')+'<div class="ax"><h3>近 '+range(rangeMin)+' · 卡片常显</h3><div class="ax-totals">'+
-  slots.map(k=>'<div><span>'+slotCode(k)+' · '+codeName(slotCode(k))+'</span><b>'+num(t['e'+k])+'</b><small>'+coverageText(t,k)+'</small></div>').join('')+
-  '</div><h3>明细来源</h3><div class="panel">'+stations.map(({site:s,feed:f})=>'<div class="ax-line"><b>'+esc(s.name)+'</b><span class="'+(f.issue?'bad':'')+'">'+esc(preview?'模拟记录':f.issue||(!f.checked?'等待同步':f.limited?'已取最新 50 条':f.emptyResult?'暂无匹配明细':'已同步'))+'</span></div>').join('')+'</div>'+
+function alertStats(selected,back,siteId=''){
+ alertPage(head('告警统计')+'<div class="ax" id="alertStats"><h3></h3><div class="ax-totals">'+
+  slots.map(k=>'<div><span>'+slotCode(k)+' · '+codeName(slotCode(k))+'</span><b></b><small></small></div>').join('')+
+  '</div><h3></h3><div class="panel"></div>'+
   help('统计范围与告警规则','<p>统计跟随趋势范围，在线站点数据不全时显示 —。没有明细时，仅在统计上升时提醒。</p>'+
   '<p>每站每次最多读取近 1 小时的 50 条明细。列表最多展示 150 条，条数不等于统计总数。</p>'+
-  '<p>容量不足：可用账号低于最低值。并发突增：1 分钟内增长至少 30% 且增加至少 100。</p>')+'</div>',back)
+  '<p>容量不足：可用账号低于最低值。分组最低只按前端并发计算。并发突增：1 分钟内增长至少 30% 且增加至少 100。</p>')+'</div>',back)
+ const pane=$('#alertStats'),render=bindAlertStats(pane)
+ pane.refresh=()=>render(selected(),rangeMin,groupMap,siteId,preview,range(rangeMin))
+ pane.refresh()
 }
 const alertLabel=e=>typeof e.code==='string'||e.aggregate?e.label:codeName(e.code)
 const alertBadge=code=>'<span class="ax-badge" data-code="'+esc(code)+'">'+esc(code)+'</span>'
@@ -607,7 +628,23 @@ function alertDetails(e,back){
   (e.account?btn('copy-full','复制完整名称','copy','big primary',true):'')+'</div></div>',back)
  if(e.account)fullCopyTargets.set(modal.querySelector('[data-act=copy-full]'),{name:e.account,copyRef:e.copyRef})
 }
-function alertRecords(filter={site:'',minutes:60,code:'all'},focus=''){
+// Child dialogs outlive the list. Build both callbacks outside its scope so
+// neither the originating button nor the detached rows stay reachable.
+function alertRecordSelection(filter){
+ return ()=>{
+  const id=filter.site
+  const ids=id.startsWith('group:')?poolScope(id.slice(6)):new Set([id])
+  return feedRows().filter(x=>!id||ids.has(x.site.id))
+ }
+}
+function backToAlertRecords(filter,bookmark,key,act){
+ return ()=>{
+  alertRecords(filter,'',bookmark)
+  const scope=key?[...$('#axList').children].find(el=>el.dataset.event===key):modal
+  scope?.querySelector('[data-act="'+act+'"]')?.focus({preventScroll:true})
+ }
+}
+function alertRecords(filter={site:'',minutes:60,code:'all'},focus='',restore=null){
  const groups=web?[]:scope().traffic.filter(s=>groupMap.get(s.id)?.role==='front')
  const list=[['','全部站点'],...groups.map(s=>['group:'+s.id,s.name+' · 含关联号池']),...active().map(s=>[s.id,s.name])]
  const codes=[['all','全部'],...choices.list.map(c=>[String(c),c]),['local','并发 / 容量']]
@@ -615,20 +652,18 @@ function alertRecords(filter={site:'',minutes:60,code:'all'},focus=''){
  open(head('告警记录')+'<div class="ax" id="alertRecords"><div class="ax-select">'+selectHTML('axSite',list,filter.site,'筛选站点')+
   selectHTML('axTime',[5,15,30,60].map(m=>[m,'最近 '+range(m)]),filter.minutes,'记录时间')+'</div>'+
   '<div class="ax-chips">'+codes.map(([c,n])=>'<button data-ax-code="'+c+'">'+n+'</button>').join('')+'</div>'+
-  '<div class="ax-line"><b id="axCount"></b>'+btn('ax-stats','查看统计','pulse','ax-link',true)+'</div>'+
-  '<div id="axList"></div><div class="ax-line">'+btn('ax-reset','重置筛选','sliders','ax-link',true)+btn('ax-rules','设置错误码',null,'big soft')+'</div></div>')
+  '<div class="ax-line"><b id="axCount"></b><button id="axLatest" title="回到最新" aria-controls="axList" hidden></button>'+btn('ax-stats','查看统计','pulse','ax-link',true)+'</div>'+
+  '<div id="axList" tabindex="-1" aria-label="筛选后的告警记录"></div><div class="ax-line">'+btn('ax-reset','重置筛选','undo','ax-link',true)+btn('ax-rules','设置错误码',null,'big soft')+'</div></div>')
  const pane=$('#alertRecords'),box=$('#axList')
- const selected=()=>{
-  const id=filter.site
-  const ids=id.startsWith('group:')?poolScope(id.slice(6)):new Set([id])
-  return feedRows().filter(x=>!id||ids.has(x.site.id))
- }
+ const latest=latestButton(box,$('#axLatest'),restore)
+ const selected=alertRecordSelection(filter)
  let state=null,events=[]
  function refresh(reset=false){
   const rows=selected(),now=Date.now()
   events=filteredRows(rows,'',filter.code,now,choices.list).filter(e=>e.at>=now-filter.minutes*60000)
   const issue=filter.code!=='local'&&rows.some(x=>x.feed.issue)
-  $('#axCount').textContent='最近告警 · '+events.length+' 条'+(issue?' · 同步异常':'')
+  const count='最近告警 · '+events.length+' 条'+(issue?' · 同步异常':'')
+  if($('#axCount').textContent!==count)$('#axCount').textContent=count
   const msg=issue?'同步异常，请查看统计':!preview&&filter.code!=='local'&&rows.some(x=>!x.feed.checked)?'正在同步告警…':'暂无匹配记录'
   state=patchEvents(box,state,events,msg,reset,()=>false,(e,index)=>{
    const el=document.createElement('div')
@@ -636,10 +671,20 @@ function alertRecords(filter={site:'',minutes:60,code:'all'},focus=''){
    el.dataset.event=e.site.id+'-'+e.code+'-'+e.id
    el.innerHTML='<button class="ax-event" data-act="ax-view"><i style="background:'+esc(e.site.color)+'"></i><span><b>'+esc(e.site.name)+'</b>'+alertBadge(e.code)+'<strong>'+esc(alertLabel(e))+'</strong></span>'+
     '<small>'+clock(e.at)+(e.account?' · '+esc(e.account):e.aggregate?' · 统计快照':'')+'</small></button>'+
-    (e.account?'<button data-key="'+index+'" class="ax-copy" data-act="ax-copy" title="复制完整账号名称">'+icon('copy',14)+'复制</button>':'')
+    (e.account?'<button data-key="'+index+'" class="ax-copy gctl" data-act="ax-copy" title="复制完整账号名称">'+icon('copy',14)+'复制</button>':'')
    return el
   })
-  for(const b of pane.querySelectorAll('[data-ax-code]'))b.setAttribute('aria-pressed',String(b.dataset.axCode===filter.code))
+  if(restore){
+   const anchor=state.rows.get(restore.anchor)?.node
+   box.scrollTop=anchor?anchor.getBoundingClientRect().top-box.getBoundingClientRect().top-restore.delta:restore.offset
+   modal.scrollTop=restore.modalTop
+   restore=null
+  }
+  latest.update(events,reset,i=>box.children[i].getBoundingClientRect().top<box.getBoundingClientRect().top)
+  for(const b of pane.querySelectorAll('[data-ax-code]')){
+   const pressed=String(b.dataset.axCode===filter.code)
+   if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed)
+  }
  }
  pane.refresh=refresh
  pane.onchange=()=>{
@@ -647,12 +692,11 @@ function alertRecords(filter={site:'',minutes:60,code:'all'},focus=''){
  }
  function returnTo(b){
   const offset=box.scrollTop,key=b.closest('[data-event]')?.dataset.event
-  return ()=>{
-   alertRecords(filter)
-   $('#axList').scrollTop=offset
-   const scope=key?[...$('#axList').children].find(el=>el.dataset.event===key):modal
-   scope?.querySelector('[data-act="'+b.dataset.act+'"]')?.focus({preventScroll:true})
-  }
+  const top=box.getBoundingClientRect().top
+  const anchor=offset>8?[...box.children].find(el=>el.getBoundingClientRect().bottom>top):null
+  const bookmark={...latest.snapshot(),offset,modalTop:modal.scrollTop,anchor:anchor?.dataset.event,
+   delta:anchor?anchor.getBoundingClientRect().top-top:0}
+  return backToAlertRecords(filter,bookmark,key,b.dataset.act)
  }
  pane.onclick=e=>{
   const b=e.target.closest('button')
@@ -660,7 +704,7 @@ function alertRecords(filter={site:'',minutes:60,code:'all'},focus=''){
   const a=b.dataset.act
   if(b.dataset.axCode){filter.code=b.dataset.axCode;refresh(true)}
   if(a==='ax-reset')alertRecords(undefined,a)
-  if(a==='ax-stats')alertStats(selected(),returnTo(b))
+  if(a==='ax-stats')alertStats(selected,returnTo(b),filter.site.startsWith('group:')?'':filter.site)
   if(a==='ax-rules')editErrors('list',returnTo(b))
   if(a==='ax-copy')copyAccount(b,state.targets[Number(b.dataset.key)])
   if(a==='ax-view')alertDetails(events[Array.prototype.indexOf.call(box.children,b.parentElement)],returnTo(b))
@@ -668,7 +712,8 @@ function alertRecords(filter={site:'',minutes:60,code:'all'},focus=''){
  if(host){
   const h=modal.querySelector('.section-head')
   h.lastElementChild.insertAdjacentHTML('beforebegin',btn('ax-popup','通知设置','bell','ax-link',true))
-  h.querySelector('[data-act=ax-popup]').onclick=()=>popupOptions(()=>alertRecords(filter,'ax-popup'))
+  h.querySelector('[data-act=ax-popup]').classList.add('gctl')
+  h.querySelector('[data-act=ax-popup]').onclick=e=>popupOptions(returnTo(e.currentTarget))
  }
  refresh()
  if(focus)modal.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true})
@@ -693,7 +738,8 @@ function logActions(a,b,found){
  }else if(a==='related'&&found){
   openListFor(found.id,b.dataset.code)
  }else if(a==='records'||a==='feedInfo'){
-  alertRecords()
+  if(a==='feedInfo'&&(selectedStation||groupFilter))alertRecords({site:selectedStation||'group:'+groupFilter,minutes:60,code:'all'})
+  else alertRecords()
  }else if(a==='show-account'){
   const target=pendingCopy[Number(b.dataset.key)]
   const name=target?.name
@@ -709,7 +755,7 @@ function logActions(a,b,found){
   copyAccount(b,target)
  }else if(a==='logNote'){
   const ids=groupFilter?poolScope(groupFilter):null
-  alertStats(feedRows().filter(({site})=>(!ids||ids.has(site.id))&&(!selectedStation||site.id===selectedStation)))
+  alertStats(()=>feedRows().filter(({site})=>(!ids||ids.has(site.id))&&(!selectedStation||site.id===selectedStation)),null,selectedStation)
  }else return false
  return true
 }
@@ -729,6 +775,7 @@ function displayTools(){
   btn('settings','设置','sliders')+(host?'<i class="sep"></i>'+btn('minimize',host.platform==='win32'?'最小化到任务栏':hasTray?'最小化到托盘':'最小化','minus')+btn('close',hasTray?'收起到托盘':'退出程序','x'):'')
   $('#refresh').innerHTML=icon('sync',14)+'刷新'
   $('#manage').innerHTML=icon('list',15)+'站点管理'
+  glassControls(toolbar)
   toolbarCosts=costs
  }
  if(toolbarCosts!==costs){
@@ -785,7 +832,7 @@ function billStatus(enabled){
  const cached=nodes.some(s=>cachedBill(dataFor(s).frame))
  const pending=nodes.some(s=>dataFor(s)?.frame?.supplementId)
  const caption=cached?'含上次账单':pending&&(!complete||$('#refresh')?.disabled)?'账单同步中':complete?'账单明细':'账单待同步'
- textValue('billStamp',caption)
+ actionLabel(status,'wallet',caption)
  const spoken='查看分站账单时间 · '+caption+(complete?' · 最早 '+clock(Math.min(...valid)):'')
  if(status.getAttribute('aria-label')!==spoken)status.setAttribute('aria-label',spoken)
  status.classList.toggle('wait',cached||!complete)
@@ -812,24 +859,26 @@ function bills(){
  open(head('账单明细')+'<div data-bill-rows>'+billRows()+'</div>'+(!web&&sites.length?'<div class="actions">'+btn('billing-settings','计费范围','sliders','big soft',true)+'<div class="grow"></div>'+btn('dismiss','完成',null,'big primary')+'</div>':''))
 }
 // Open details must not keep displaying an expired price or mask a recovery.
-function syncBillDialog(){
+function syncBillDialog(changedSite){
  if(!modal.open)return
  modal.querySelector('#manageBilling')?.dispatchEvent(new Event('bill-change'))
-  modal.querySelector('.bp')?.dispatchEvent(new Event('bill-change'))
+ const pickerPanel=modal.querySelector('.bp')
+ if(pickerPanel&&pickerPanel.dataset.id===changedSite.id)pickerPanel.dispatchEvent(new Event('bill-change'))
  const panel=modal.querySelector('[data-bill-rows]')
  if(panel){
+  if(!charged(changedSite))return
   const content=billRows()
-  if(panel.innerHTML!==content)panel.innerHTML=content
+  if(panel.lastBill!==content){panel.innerHTML=content;panel.lastBill=content}
   return
  }
  const detail=modal.querySelector('[data-bill-detail][data-id]')
- if(!detail)return
- const site=active().find(s=>s.id===detail.dataset.id)
- if(!site)return
- const f=dataFor(site).frame||{}
- const readings=detail.querySelector('[data-detail-kpi]'),times=detail.querySelector('.ux-times')
- if(readings)readings.innerHTML=detailMetrics(site,f)
- if(times)times.innerHTML=detailTimes(f)
+ if(!detail||detail.dataset.id!==changedSite.id)return
+ const site=changedSite,f=dataFor(site).frame||{}
+ if(detail.lastFrame===f)return
+ detail.lastFrame=f
+ patchText(detail.querySelectorAll('[data-detail-kpi] b'),detailValues(site,f))
+ patchText(detail.querySelectorAll('.ux-times b'),detailStamps(f).map(([,v])=>v?clock(v):'—'))
+ updateDetailAge(detail,site,f)
  const line=detail.querySelector('p[data-bill-detail]')
  if(line&&site.billingGroup){
   const content=costBreakdown(site,f)
@@ -877,6 +926,11 @@ function patchSummary(){
  syncReadings(usageOpen)
 }
 function summary(){
+ if(loadingRoster){
+  textValue('online','读取中')
+  textValue('stamp','正在读取本机站点…')
+  return
+ }
  const enabled=active()
  paintedSummary=summarySnapshot(enabled,rows)
  const total=!web&&scope().frontMode?groupTotals(sites,groupMap,rows):summarize(enabled,rows)
@@ -889,10 +943,10 @@ function summary(){
  const ready=ok>0&&ok===enabled.length
  if(o.title!==title)o.title=title
  if(o.className!==(ready?'':'wait'))o.className=ready?'':'wait'
- textValue('online',locked?'未解锁':enabled.length?ok+'/'+enabled.length+' 在线':sites.length?'已暂停':'未配置')
+ textValue('online',locked?(host?'读取失败':'未解锁'):enabled.length?ok+'/'+enabled.length+' 在线':sites.length?'已暂停':'未配置')
  textValue('scope',partial?'在线并发':'全站并发')
  updateTotals(total)
- const supplyHint=!web&&scope().frontMode?'仅计入关联号池和勾选的自有号池 · 按站点去重':'最低数量为各在线站点最低账号数相加'
+ const supplyHint=!web&&scope().frontMode?'可用按自有及关联号池去重 · 最低按在线前端分别向上取整后相加':'最低数量为各在线站点最低账号数相加'
  if($('#supply').title!==supplyHint)$('#supply').title=supplyHint
  if($('#usage').getAttribute('aria-expanded')!==String(usageOpen))$('#usage').setAttribute('aria-expanded',usageOpen)
  if($('#billing').hidden===usageOpen)$('#billing').hidden=!usageOpen
@@ -904,7 +958,7 @@ function summary(){
  const refresh=intervals.length===1?'每 '+intervals[0]+' 秒刷新':'按站点间隔刷新'
  const stamp=$('#stamp'),state=ready?'ready':''
  if(stamp.className!==state)stamp.className=state
- textValue('stamp',locked?'安全存储不可用':!enabled.length?'Sub2Monitor · 只读':!newest?'连接中…':(preview?'演示':ok?'采样':'暂无数据')+' '+clock(newest)+'  ·  '+(ok===enabled.length?refresh:'仅汇总在线 '+ok+'/'+enabled.length))
+ textValue('stamp',locked?(host?'站点配置未就绪':'安全存储不可用'):!enabled.length?'Sub2Monitor · 只读':!newest?'连接中…':(preview?'演示':ok?'采样':'暂无数据')+' '+clock(newest)+'  ·  '+(ok===enabled.length?refresh:'仅汇总在线 '+ok+'/'+enabled.length))
 }
 let restoreTarget=null
 function dashboardVisibility(visible){
@@ -921,6 +975,7 @@ function dashboardVisibility(visible){
   return
  }
  app.inert=false
+ if(host&&!loadingRoster&&!sites.length)void recheckEmpty()
  const previous=restoreTarget
  restoreTarget=null
  requestAnimationFrame(()=>{
@@ -930,7 +985,9 @@ function dashboardVisibility(visible){
    previous.focus({preventScroll:true})
  })
 }
+let chartRevision=0
 function chart(site,row){
+ chartRevision++
  const all=iosHistory?.history(site,row)??row.history
  const anchor=Date.now()
  const pts=all.filter(p=>p.t>anchor-rangeMin*60000)
@@ -939,6 +996,7 @@ function chart(site,row){
  const lo=Math.min(...values),hi=Math.max(...values),spread=Math.max(5,hi-lo)
  const end=anchor-pts.at(-1).t>site.interval*1900?anchor:pts.at(-1).t
  const scale=Math.max(10000,end-pts[0].t)
+ row.msPerX=scale/492
  const prism=prismLayout(view.layout)
  const g='fill'+site.id
  const xy=pts.map(p=>({x:Math.round((4+492*(1-(end-p.t)/scale))*100)/100,y:Math.round((49-70*(p.v-(hi+lo)/2)/spread)*100)/100,...p}))
@@ -1192,7 +1250,7 @@ const widgetAccess=(iosHistory||androidAccess)?makeWidgetAccess({nativeWidget,op
 function publishWidget(receipt){
  clearTimeout(widgetTimer);widgetTimer=0
  if(web)return
- if(host){if(!locked)picker.sync()}
+ if(host){if(!locked&&!loadingRoster)picker.sync()}
  else if(!offline){
   if(!canMonitor())widgetControl?.invalidate()
   const send=()=>{
@@ -1223,7 +1281,7 @@ function queueBoard(site,supplement=false){
   }
   return
  }
- syncBillDialog()
+ syncBillDialog(site)
  if(dashboardVisible){
   dirty.add(site.id)
   if(!supplement)primaryPending=true
@@ -1239,29 +1297,54 @@ function queueBoard(site,supplement=false){
  },60)
  clearTimeout(widgetTimer);widgetTimer=setTimeout(publishWidget,125)
 }
+const markFreshness=createFreshness(cards,clock)
 function showBoard(changed){
+ renderBoard(changed)
+ if(dashboardVisible&&!loadingRoster&&!locked)markFreshness(sites,rows,changed)
+}
+// The board container lives across layouts. Its WeakMap entries would otherwise
+// keep detached articles, charts and their last samples alive after replacement.
+function releaseBoardRows(){
+ renderPools.release(cards)
+ renderPrism.release(cards)
+ renderStations.release(cards)
+}
+function renderBoard(changed){
  if(!dashboardVisible)return
+ if(loadingRoster){
+  releaseBoardRows()
+  if(!cards.querySelector('[data-boot]'))cards.innerHTML='<div class="glass empty" data-boot role="status"><h2>正在读取本机站点…</h2></div>'
+  return
+ }
  const list=active()
- const entries=order(list.map(localItem),!costs&&['today','total'].includes(view.sort)?{...view,sort:''}:view)
+ const source=list.map(localItem)
+ // Use the same supply as the group card for deficit filters, before filtering children.
+ if(view.layout==='pools'&&(view.problems||view.priority||view.sort==='available')){
+  for(const entry of source)if(entry.role==='front')entry.groupAvailable=frontAvailable(entry.site,sites,groupMap,rows)
+ }
+ const entries=order(source,!costs&&['today','total'].includes(view.sort)?{...view,sort:''}:view)
  const mode=view.layout==='stations'||prismLayout(view.layout)?view.layout:resolveMode(view.layout,list.length,cards.clientWidth||innerWidth)
  const narrowed=view.query||view.group||view.onlyStarred||view.problems||view.focus
- textValue('views',(mode==='stations'||mode==='prism'||mode==='pools'?'站点监控':modeNames[mode])+(narrowed?' '+entries.length+'/'+list.length:''))
+ actionLabel($('#views'),'grid',(mode==='stations'||mode==='prism'||mode==='pools'?'站点监控':modeNames[mode])+(narrowed?' '+entries.length+'/'+list.length:''))
  app.classList.toggle('ocean-board',mode==='stations')
  $('#views').classList.toggle('selected',!!narrowed)
  if(cards.dataset.codes!==String(slots.length))cards.dataset.codes=String(slots.length)
  const style=entries.length?'board-'+(mode==='table'?'table-mode':mode):''
  const rebuild=cards.className!==style
+ if(rebuild||!entries.length)releaseBoardRows()
  if(rebuild)cards.className=style
  if(!changed||rebuild||(mode!=='pools'&&cards.children.length!==entries.length)){clearHints();scheduleFit()}
  if(!entries.length){
   if(list.length){
    if(!changed||!cards.querySelector('[data-act="view-clear"]'))cards.innerHTML='<div class="glass empty"><h2>当前筛选没有匹配站点</h2>'+btn('view-clear','清除筛选',null,'big soft')+'</div>'
+   glassControls(cards)
    return
   }
   const first=!sites.length
   cards.innerHTML='<div class="glass empty"><div class="symbol">'+icon(locked?'power':'pulse',41)+'</div><h2>'+(locked?'暂时无法读取站点':first?'连接第一个站点':'所有站点已暂停')+'</h2>'+
-   '<p>'+(locked?'请解锁系统安全存储后重新打开，现有配置不会被覆盖。':first?(web?'受限管理 Key 仅在本页有效':'用管理 Key 或管理员账号连接'):'在站点管理中选择「恢复」')+'</p><div class="emptyActions">'+
-   (locked?btn('reload','重试',null,'big soft'):first?btn('add','添加站点','add','big primary',true)+btn('preview','查看演示',null,'big soft'):btn('sites','站点管理',null,'big primary'))+'</div></div>'
+   '<p>'+(locked?(rosterUnavailable?'原有站点暂未读到。请重新读取，无需添加站点。':'请确认系统安全存储已解锁，然后重试。原配置不会被覆盖。'):first?(web?'受限管理 Key 仅在本页有效':'用管理 Key 或管理员账号连接'):'在站点管理中选择「恢复」')+'</p><div class="emptyActions">'+
+   (locked?btn('reload','重试',null,'big soft'):first?btn('add','添加站点','add','big primary',true)+btn('preview','查看演示',null,'big soft')+(host?btn('reload','重新读取',null,'big soft'):''):btn('sites','站点管理',null,'big primary'))+'</div></div>'
+  glassControls(cards)
   return
  }
  if(mode==='pools'){
@@ -1333,6 +1416,19 @@ function showBoard(changed){
  })
  for(const node of prev.values())node.remove()
 }
+// A user may restore the tray window after the disk became available.
+async function recheckEmpty(){
+ if(!host||loadingRoster||locked||offline||preview||sites.length||emptyProbe||modal.open)return
+ const stamp=epoch
+ emptyProbe=true
+ try{
+  const next=await deadline(call('list',{}),8000)
+  if(epoch===stamp&&!preview&&!modal.open&&!sites.length&&next.length)
+   await reload('list',{},next)
+ }catch{
+  if(epoch===stamp&&!preview&&!modal.open&&!sites.length){locked=true;draw()}
+ }finally{emptyProbe=false}
+}
 function draw(){
  if(dashboardVisible){displayTools();summary();paintLogs(true);showBoard()}
  publishWidget()
@@ -1346,8 +1442,15 @@ function previewStart(count=3){
  for(const site of sites)loadDemoRows(site,dataFor(site))
  draw()
 }
-async function reload(op='list',args={}){
- const next=await call(op,args)
+async function reload(op='list',args={},initial){
+ const next=initial??await call(op,args)
+ if(host&&!host.demo){
+  if(!next.length&&op==='list'&&pref('had-sites',false)===true){
+   rosterUnavailable=true
+   throw new Error('原有站点暂未读到')
+  }
+  if(next.length||op==='remove')persist('had-sites',next.length>0)
+ }
  iosHistory?.reconcile(next,op,args.id)
  epoch++
  const old=rows
@@ -1362,7 +1465,11 @@ async function reload(op='list',args={}){
   return [s.id,preserve?{...prev,busy:false,manualQueued:false,due:prev.frame?.supplementId?0:prev.due}:empty()]
  }))
  if(preview)Object.assign(view,defaults())
- sites=next;preview=false;locked=false;loadGroups()
+ sites=next.map(site=>{
+  const color=trendColor(site.color)
+  return color===site.color?site:{...site,color}
+ })
+ preview=false;locked=false;loadGroups()
  if(widgetAccess)await widgetAccess.resume()
  draw();tick()
 }
@@ -1443,6 +1550,15 @@ async function poll(s,force=false,backgroundSeconds=0){
 }
 let currentDay=billingDay(Date.now())
 function tick(backgroundSeconds=0){
+ if(!backgroundSeconds&&dashboardVisible&&!document.hidden&&!loadingRoster&&!locked){
+  markFreshness(sites,rows,null,true)
+  if(modal.open&&Date.now()>=nextDetailExpiry){
+   const panel=modal.querySelector('.ux-detail')
+   const site=panel&&sites.find(s=>s.id===panel.dataset.id)
+   if(site)updateDetailAge(panel,site,dataFor(site).frame||{})
+   else nextDetailExpiry=Infinity
+  }
+ }
  if(backgroundSeconds){
   if(!mobileSnapshot||!document.hidden||!widgetControl?.state.running||!canMonitor())return
  }else if(!host&&document.hidden)return
@@ -1470,29 +1586,43 @@ function chooseRange(m){
 }
 cards.addEventListener('pointermove',e=>{
  const plot=e.target.closest('.plot');if(!plot)return
- const r=rows.get(plot.closest('[data-id]')?.dataset.id);if(!r?.xy?.length)return
+ const current=plot.closest('[data-id]')?.dataset.id
+ const r=rows.get(current);if(!r?.xy?.length)return
  const box=plot.getBoundingClientRect(),x=(e.clientX-box.left)*500/box.width
- const p=r.xy.reduce((a,b)=>Math.abs(a.x-x)<Math.abs(b.x-x)?a:b)
+ const compare=!web&&e.pointerType!=='touch'
+ const p=hoverPoint(r,x,compare)
  let hint=plot.querySelector('.hint')
+ if(!p){
+  if(hint)plot.querySelectorAll('.hint,.bar').forEach(el=>el.remove())
+  return
+ }
+ if(hint?.point===p&&hint.revision===chartRevision&&hint.lastLeft===box.left&&hint.lastTop===box.top&&hint.lastWidth===box.width)return
  if(!hint){
   plot.insertAdjacentHTML('beforeend','<div class="bar"></div><span class="hint"></span>')
   hint=plot.querySelector('.hint')
-  if(plot.classList.contains('pr-plot')&&typeof hint.showPopover==='function'){
+  if((compare||plot.classList.contains('pr-plot'))&&typeof hint.showPopover==='function'){
    hint.setAttribute('popover','manual')
    hint.showPopover()
   }
  }
- const value=clock(p.t)+'  ·  '+num(p.v)
- if(hint.textContent===value&&hint.lastX===p.x&&hint.lastLeft===box.left&&hint.lastTop===box.top&&hint.lastWidth===box.width)return
- hint.textContent=value;hint.lastX=p.x;hint.lastLeft=box.left;hint.lastTop=box.top;hint.lastWidth=box.width
+ if(hint.revision!==chartRevision){
+  const ids=compare?Array.from(cards.querySelectorAll('.plot'),el=>el.closest('[data-id]')?.dataset.id):[]
+  hint.visible=compare?visibleTrends(sites,ids,current):[]
+  hint.revision=chartRevision
+ }
+ updateComparison(hint,hint.visible,rows,p,clock(p.t))
+ hint.point=p;hint.lastLeft=box.left;hint.lastTop=box.top;hint.lastWidth=box.width
  const px=p.x*box.width/500
  const half=hint.offsetWidth/2
  if(hint.hasAttribute('popover')){
-  const card=plot.closest('article').getBoundingClientRect()
+  const card=plot.closest('[data-id]').getBoundingClientRect()
   const x=box.left+px
-  const left=Math.max(6,card.left+4,Math.min(innerWidth-2*half-6,card.right-2*half-4,x-half))
+  const left=Math.min(innerWidth-2*half-6,Math.max(6,card.left+4,Math.min(card.right-2*half-4,x-half)))
+  const height=hint.offsetHeight
+  const below=box.top<height+11&&innerHeight-box.bottom>box.top
+  hint.classList.toggle('trend-below',below)
   hint.style.left=left+'px'
-  hint.style.top=Math.max(4,box.top-hint.offsetHeight-5)+'px'
+  hint.style.top=Math.max(6,Math.min(innerHeight-height-6,below?box.bottom+5:box.top-height-5))+'px'
   hint.style.setProperty('--pointer',Math.min(half*2-8,Math.max(8,x-left))+'px')
  }else{
   const guard=Math.min(box.width/2,half+1)
@@ -1570,7 +1700,7 @@ function versions(){
  '<div class="row"><div class="grow"></div>'+btn('check-version','检查更新','sync','big primary',true)+'</div></div>')
  $('#repo').addEventListener('input',()=>{
   const go=$('[data-act="download-version"]')
-  if(go){go.dataset.act='check-version';go.textContent='检查更新'}
+  if(go){go.dataset.act='check-version';go.innerHTML=glyph('refresh')+'检查更新'}
   $('#updateResult').textContent=''
  })
 }
@@ -1594,7 +1724,7 @@ async function checkVersion(a){
   persist('release-repo',name)
   el.className='good'
   el.textContent=data.newer?'可更新至 v'+data.version:'当前已是最新版本。'
-  if(data.newer){go.textContent='查看发布页';go.dataset.act='download-version'}
+  if(data.newer){go.innerHTML=glyph('arrow')+'查看发布页';go.dataset.act='download-version'}
  }catch{el.textContent='检查失败，请稍后再试。'}
  finally{input.disabled=go.disabled=false}
 }
@@ -1603,8 +1733,8 @@ function settings(){
  const item=(a,label,glyph,value='',trail=true)=>'<button class="option ux-option" type="button" data-act="'+a+'"><i>'+icon(glyph,16)+'</i>'+label+'<span class="grow"></span>'+(value?'<small>'+esc(value)+'</small>':'')+(trail?icon('back',14):'')+'</button>'
  const section=(label,content)=>!content?'':'<div class="ux-caption">'+label+'</div><div class="listbox settings-block">'+content+'</div>'
  const ui=item('sites','站点管理','list',active().length+' / '+sites.length+' 监听中')+item('add','添加站点','add')+
-  item('views','布局与筛选','sliders',modeNames[view.layout])+
-  (host?item('wide',desktopWide?'切换窄屏':'切换宽屏','list','',false)+item('widgets','桌面挂件','pulse'):'')+
+  item('views','布局与筛选','layers',modeNames[view.layout])+
+  (host?item('wide',desktopWide?'切换窄屏':'切换宽屏','screen','',false)+item('widgets','桌面挂件','grid'):'')+
   (host?.platform==='darwin'?'<button type="button" class="option ux-option" role="switch" data-act="capsule" aria-checked="'+picker.capsule+'"><i>'+icon('pulse',16)+'</i>顶部悬浮胶囊<span class="grow"></span><span class="ux-switch"></span></button>':'')+
   (!web&&!host&&!offline?item('home-widget',widgetControl?.apple?'小组件与实时活动':'桌面小组件','pulse'):'')+
   '<button type="button" class="option ux-option" role="switch" data-act="privacy" aria-checked="'+costs+'"><i>'+icon(costs?'eye':'closed',16)+'</i>显示消费金额<span class="grow"></span><span class="ux-switch"></span></button>'
@@ -1614,7 +1744,7 @@ function settings(){
   (!preview?item('preview','查看演示','pulse','',false):!offline?item('real','退出演示','back','',false):'')+
   (web?'<form method="post" action="/_lock"><button type="submit" class="option">'+icon('power')+'退出访问</button></form>':'')+
   (host?item('quit','退出程序','power','',false):'')
- open(head('设置')+'<div class="ux-settings">'+section('监控与显示',ui)+section('趋势与告警',alerts)+section('应用',system)+'</div>'+(web?'<p class="notice">本页授权 · v'+appVersion+'</p>':''),true)
+ open(head('设置')+'<div class="ux-settings">'+themePicker()+section('监控与显示',ui)+section('趋势与告警',alerts)+section('应用',system)+'</div>'+(web?'<p class="notice">本页授权 · v'+appVersion+'</p>':''),true)
 }
 // Card visibility and monitoring deliberately share one persisted enabled flag.
 function visibilityButton(s){
@@ -1637,7 +1767,7 @@ function siteList(restore){
  const feedback=undo?'<div class="mg-feedback" role="status" data-id="'+esc(undo.id)+'"><span>'+esc(undo.name)+(undo.enabled?' 已恢复监听，重新参与汇总和告警。':' 已暂停，不参与汇总和告警。')+'</span>'+btn('undo-listen','撤销',null,'mg-link')+'</div>':''
  management.shell(!web&&sites.length?'sites':'',
   '<div class="mg-title"><strong>监听中 '+active().length+' / '+sites.length+'</strong>'+
-  (sites.length>1?btn('manage-sort',sorting?'完成排序':'调整顺序',sorting?'ok':'sort','mg-link',true):'')+'</div>'+
+  (sites.length>1?btn('manage-sort',sorting?'完成排序':'调整顺序',sorting?'list':'sort','mg-link',true):'')+'</div>'+
   (sorting?'<p class="mg-note">移动后立即保存。监控面板按布局中的排序方式显示。</p>':'')+
   '<div class="listbox">'+(rowsHTML||'<p class="mg-empty">尚未添加站点</p>')+'</div>'+
   (preview?'<p class="mg-note">演示更改仅本次有效</p>':'')+feedback+
@@ -1651,8 +1781,9 @@ function siteList(restore){
   target?.scrollIntoView?.({block:'nearest'})
  }
 }
-let selectedColor=palette[0], editing
+let selectedColor, editing
 let loginMode='key',authStage='form',authBusy=false,rememberLogin=true
+let loginRevision=0
 function clearPending(){
  const refreshKey=modal.querySelector('#widgetKey')
  if(refreshKey)refreshKey.value=''
@@ -1682,7 +1813,7 @@ function resetAuth(mode,stage='form'){
   fields='<p>验证站点 <b>'+esc(url.value.trim())+'</b></p><label>两步验证 · 2FA<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 位动态验证码"></label>'+
    '<div class="row">'+btn('auth-reset','重新登录',null,'big')+'<div class="grow"></div>'+btn('auth-verify','验证并登录',null,'big primary')+'</div>'
  }else if(stage==='ready'){
-  fields='<div class="row"><span class="badge">'+icon('ok')+' 管理员已登录</span><div class="grow"></div>'+btn('auth-reset','切换账号',null,'soft')+'</div>'
+  fields='<div class="row"><span class="badge">'+glyph('lock',14)+' 管理员已登录</span><div class="grow"></div>'+btn('auth-reset','切换账号',null,'soft')+'</div>'
  }else{
   fields='<div class="auth-fields"><label>管理员邮箱<input id="email" inputmode="email" type="email" autocapitalize="none" autocomplete="username" spellcheck="false" maxlength="254" placeholder="请输入邮箱"></label>'+
    '<label>密码<input id="password" type="password" autocomplete="current-password" placeholder="管理员密码"></label></div>'+
@@ -1691,6 +1822,7 @@ function resetAuth(mode,stage='form'){
  }
  if(mode==='admin'&&!sampleOnly&&stage!=='otp')fields+='<label class="remember-choice"><input id="remember" type="checkbox" '+(rememberLogin?'checked':'')+'>记住登录</label>'
  slot.innerHTML=web?fields:'<div class="auth-tabs">'+tab('key','管理 Key')+tab('admin','管理员登录')+'</div>'+fields
+ glassControls(slot)
  $('#remember')?.addEventListener('change',e=>{rememberLogin=e.target.checked})
  for(const b of modal.querySelectorAll('[data-act=test],[data-act=save]')) b.disabled=mode==='admin'&&stage!=='ready'
  const result=$('#result');result.textContent='';result.className=''
@@ -1730,6 +1862,7 @@ async function authenticate(step){
   used.forEach(x=>x.disabled=false)
   if(reply.requires2FA)return resetAuth('admin','otp')
   if(!reply.authenticated)throw Error('登录未完成，请重试。')
+  ++loginRevision
   resetAuth('admin','ready')
   show('已登录，保存后生效',true)
  }catch(e){
@@ -1747,7 +1880,7 @@ async function authenticate(step){
 function editor(site){
  editing=site?.id
  rememberLogin=site?.authMode==='admin'&&site.authenticated?!!site.remember:true
- selectedColor=site?.color||palette[sites.length%palette.length]
+ selectedColor=site?trendColor(site.color):nextColor(sites)
  const sampleOnly=preview||offline
  open(head(site?'编辑站点':'添加站点',true)+
   '<div class="inputs ux-editor"><label>站点名称<input id="name" autocomplete="off" maxlength="24" placeholder="例如：主站" value="'+esc(site?.name)+'"></label>'+
@@ -1756,11 +1889,14 @@ function editor(site){
   '<div class="ux-caption">监听与显示</div><div class="pair"><label>标签<input id="siteGroup" autocomplete="off" maxlength="24" placeholder="可选" value="'+esc(site?.group)+'"></label>'+check('siteStar','收藏站点',site?.starred)+'</div>'+
   '<div class="pair"><label>单号并发<input id="per" type="number" inputmode="numeric" min="1" max="9999" value="'+(site?.per??20)+'"></label>'+
   '<label>刷新间隔'+selectHTML('interval',[10,15,30,60].map(n=>[n,n+' 秒']),site?.interval??10,'刷新间隔')+'</label></div>'+
-  '<div class="palette"><span class="muted">趋势颜色</span>'+palette.map((c,i)=>'<button aria-label="颜色 '+(i+1)+'" style="--color:'+c+'" class="swatch '+(selectedColor===c?'chosen':'')+'" data-act="color" aria-pressed="'+(selectedColor===c)+'" data-color="'+c+'"></button>').join('')+'</div></div>'+
+  colorPicker(selectedColor)+'</div>'+
   '<div id="result" role="status"></div>'+
   '<div class="actions">'+(site?btn('remove','移除站点',null,'big danger'):'')+'<div class="grow"></div>'+
   (sampleOnly?(offline?btn('dismiss','关闭',null,'big soft'):btn('real','退出演示',null,'big primary')):btn('test','测试连接',null,'big soft')+btn('save','保存站点',null,'big primary'))+'</div>')
  resetAuth(site?.authMode||'key',site?.authMode==='admin'&&site.authenticated?'ready':'form')
+ if(!sampleOnly)requestLeave=protectSiteEdits(modal,()=>({
+  mode:loginMode,stage:authStage,login:loginRevision,remember:rememberLogin,color:selectedColor
+ }))
  if(!site&&!sampleOnly)$('#name').focus()
  modal.querySelectorAll('input,.glass-select').forEach(el=>el.addEventListener('input',()=>$('#result').textContent=''))
 }
@@ -1784,13 +1920,30 @@ function costBreakdown(s,f){
  const text=!costs?'金额已隐藏':!ready?'等待有效的分组汇总':'今日　'+part(f.rawToday,f.groupToday,f.today)+'<br>累计　'+part(f.rawTotal,f.groupTotal,f.total)
  return '<p data-bill-detail="">本组实扣 × '+s.billingFactor+'<br>'+text+(ready?'<br>'+billLabel(s,f)+' '+clock(f.billingAt)+'　历史基数报表 '+(f.billingStatsAt?clock(f.billingStatsAt):'未提供'):'')+'</p>'
 }
+const detailKeys=['users','rpm','tpm','need']
+let nextDetailExpiry=Infinity
+function updateDetailAge(panel,site,f){
+ const now=Date.now()
+ nextDetailExpiry=Infinity
+ panel.querySelectorAll('[data-detail-kpi] b').forEach((el,i)=>{
+  const age=sourceAge(detailKeys[i],f,site)
+  nextDetailExpiry=Math.min(nextDetailExpiry,markLate(el,el.textContent!=='—'?age:null,now,clock))
+  const title=el.dataset.late||(age?'更新于 '+clock(age.at):'')
+  if(el.title!==title)el.title=title
+ })
+}
+function detailValues(site,f){
+ return [num(f.users),formatRPM(f.rpm),short(f.tpm),num(minAccounts(f.users,site.per))]
+}
 function detailMetrics(site,f){
- const cell=(k,v)=>'<div><small>'+k+'</small><b>'+v+'</b></div>'
- return '<div class="ux-readings">'+cell('并发',num(f.users))+cell('RPM',formatRPM(f.rpm))+cell('TPM',short(f.tpm))+cell('最低账号',num(minAccounts(f.users,site.per)))+'</div>'
+ const labels=['并发','RPM','TPM','最低账号']
+ return '<div class="ux-readings">'+detailValues(site,f).map((v,i)=>'<div><small>'+labels[i]+'</small><b>'+v+'</b></div>').join('')+'</div>'
+}
+function detailStamps(f){
+ return [['并发采样',f.sampleAt||f.at],['资源快照',f.systemAt],['报表更新',f.statsAt],...choices.pair.map(c=>[c+' · '+range(rangeMin),f.extraAt?.[c]||((c===429||c===529)&&f.at)])]
 }
 function detailTimes(f){
- const line=(k,v)=>'<div class="row">'+k+'<span class="grow"></span><b>'+(v?clock(v):'—')+'</b></div>'
- return line('并发采样',f.sampleAt||f.at)+line('资源快照',f.systemAt)+line('报表更新',f.statsAt)+choices.pair.map(c=>line(c+' · '+range(rangeMin),f.extraAt?.[c]||((c===429||c===529)&&f.at))).join('')
+ return detailStamps(f).map(([label,v])=>'<div class="row">'+label+'<span class="grow"></span><b>'+(v?clock(v):'—')+'</b></div>').join('')
 }
 function details(site){
  const f=dataFor(site).frame||{}, a=f.issues||[]
@@ -1802,6 +1955,8 @@ function details(site){
   (!preview&&charged(site)?costBreakdown(site,f)+btn('cost-rule','费用折算'+(site.billingGroup?' · 实扣 × '+site.billingFactor:''),'sliders','big soft',true):'')+
   '<div class="row ux-controls">'+btn('edit',reconnect?'重新登录':'编辑站点','edit','big primary',true)+btn('toggle',site.enabled?'暂停监听':'恢复监听',null,'big soft')+
   (site.authMode==='admin'&&site.authenticated?'<div class="grow"></div>'+btn('logout','退出登录',null,'big danger'):'')+'</div></div>')
+ const detail=modal.querySelector('.ux-detail')
+ if(detail){detail.lastFrame=f;updateDetailAge(detail,site,f)}
 }
 function confirmLeave(site){
  const logout=!!site
@@ -1832,6 +1987,13 @@ async function submit(op){
  finally{body.key='';inputs.forEach(el=>el.disabled=false)}
 }
 async function action(a,button){
+ if(a==='set-theme'){
+  const next=button.dataset.themeChoice
+  window.dispatchEvent(new CustomEvent('s2m-appearance',{detail:next}))
+  modal.querySelectorAll('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===next)))
+  cachedMenu=null
+  return
+ }
  if(!web&&a==='pool-settings')return editGroups()
  if(!web&&a==='billing-settings')return editGroups(true,!!modal.querySelector('[data-bill-rows]'))
  if(a==='manage-sort')return siteList({top:modal.scrollTop,sorting:!modal.querySelector('.mg-move')})
@@ -1911,14 +2073,14 @@ async function action(a,button){
   finally{button.disabled=false}
   return
  }
- if(a==='dismiss')return dismiss()
+ if(a==='dismiss')return requestDismiss()
  if(a==='reload')return location.reload()
  if(['pin','minimize','close'].includes(a)){
   const result=await host?.invoke('window',{action:a})
   if(a==='pin'){pin=!!result;displayTools()}
   return
  }
- if(locked)return inform('请先解锁系统安全存储并重试。')
+ if(locked&&!['settings','settings-back'].includes(a))return inform('请先解锁系统安全存储并重试。')
  if((a==='home-widget'||a.startsWith('mw-'))&&!web&&!host&&!offline)return widgetAction(a,button)
  if(a==='privacy'){
   costs=!costs;persist('cost',costs)
@@ -1953,12 +2115,11 @@ async function action(a,button){
  }
  if(a==='versions')return versions()
  if(a==='save-repo'||a==='check-version'||a==='download-version')return checkVersion(a)
- if(a==='sites')return siteList()
+ if(a==='sites')return requestLeave(()=>siteList())
  if(a==='add')return editor()
  if(a==='edit'&&found)return editor(found)
  if(a==='color'){
-  selectedColor=button.dataset.color
-  modal.querySelectorAll('.swatch').forEach(b=>{b.classList.toggle('chosen',b===button);b.setAttribute('aria-pressed',String(b===button))});return
+  selectedColor=pickColor(button);return
  }
  if(a==='refresh'){
   if(!active().length)return siteList()
@@ -1999,6 +2160,7 @@ async function action(a,button){
   block.id='removePrompt';block.className='panel';block.dataset.id=site.id
   block.innerHTML='<p>从本机移除「'+esc(site.name)+'」和已保存的授权？</p><div class="row">'+btn('cancel-remove','取消',null,'big soft')+'<div class="grow"></div>'+btn('confirm','确认移除',null,'big danger')+'</div>'
   for(const section of [...modal.children]){section.hidden=true;section.dataset.removeHidden=''}
+  glassControls(block)
   modal.append(block)
   block.querySelector('button').focus()
   return
@@ -2039,6 +2201,8 @@ async function action(a,button){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.disabled||b.closest('#widgetPanel,.glass-select,.glass-select-menu'))return
  const a=b.dataset.act||b.id
+ if(loadingRoster&&!['minimize','close','pin'].includes(a))return
+ if(locked&&!['reload','minimize','close','pin','quit','quit-now','close-tray','dismiss','settings','settings-back'].includes(a))return inform('请重试读取本机站点。')
  if(b.classList.contains('option')&&modal.contains(b)&&modal.querySelector('.settings-block')){
   menuReturn={key:a,top:modal.scrollTop}
  }
@@ -2081,20 +2245,36 @@ async function init(){
   if(host){
    document.body.classList.add('desktop')
    document.body.classList.toggle('win32',host.platform==='win32')
+   displayTools();summary();showBoard()
    const readControl=action=>host.invoke('window',{action}).catch(()=>false)
-   ;[pin,desktopWide,hasTray]=await Promise.all(['isPinned','isWide','hasTray'].map(readControl))
+   // Optional desktop information must never block loading the roster.
+   Promise.all(['isPinned','isWide','hasTray'].map(readControl)).then(values=>{
+    ;[pin,desktopWide,hasTray]=values
+    displayTools()
+    const close=toolbar.querySelector('[data-act=close]')
+    if(close){close.title=hasTray?'收起到托盘':'退出程序';close.setAttribute('aria-label',close.title)}
+   })
   }
   installSelects()
-  if(picker)await picker.init()
   call=host?host.invoke:web?webService():await mobileBridge()
   offline=!call||!!host?.demo
-  if(offline)previewStart()
+  if(host){
+   const widget=deadline(picker.init(),1800).catch(()=>null)
+   const initial=offline?null:await deadline(startupRoster(()=>call('list',{})),10000)
+   await widget
+   loadingRoster=false
+   if(offline)previewStart()
+   else{
+    await reload('list',{},initial)
+    if(!sites.length)setTimeout(recheckEmpty,5000)
+   }
+  }else if(offline)previewStart()
   else await reload()
   initWidgets()
   app.dataset.ready='true'
   setInterval(tick,1000)
  }catch{
-  locked=true;draw();app.dataset.ready='error'
+  loadingRoster=false;locked=true;draw();app.dataset.ready='error'
  }
 }
 init()

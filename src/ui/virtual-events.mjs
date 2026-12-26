@@ -12,6 +12,42 @@ export function eventRange(length,top,height,step,pinned=-1){
  return indices
 }
 const key=e=>e.site.id+'-'+e.code+'-'+e.id
+// Keep pending IDs within the current, filtered window. Comparing counts
+// alone loses prepends when the feed already contains the maximum 150 rows.
+export function latestButton(root,button,restore){
+ let previous=restore?.events||[],pending=restore?.pending||new Set()
+ function display(){
+  const text='新增 '+pending.size+' 条'
+  if(pending.size&&button.textContent!==text)button.textContent=text
+  if(button.hidden!==!pending.size)button.hidden=!pending.size
+ }
+ function acknowledge(){
+  if(pending.size){pending.clear();display()}
+ }
+ button.addEventListener('click',e=>{
+  e.stopPropagation()
+  root.scrollTop=0
+  root.focus({preventScroll:true})
+  acknowledge()
+ })
+ root.addEventListener('scroll',()=>{if(root.scrollTop<=8)acknowledge()},{passive:true})
+ function update(rows,reset=false,above=()=>false){
+  if(reset||!rows.length||!previous.length||root.scrollTop<=8)pending.clear()
+  else if(rows!==previous){
+   const known=new Set(previous.map(key)),next=new Set()
+   for(const [i,row] of rows.entries()){
+    const id=key(row)
+    // Sites finish independently: a late batch can land between the newest
+    // event and the reading position. Backfill below the reader is not new.
+    if(pending.has(id)||!known.has(id)&&(row.at>=previous[0].at||above(i)))next.add(id)
+   }
+   pending=next
+  }
+  previous=rows
+  display()
+ }
+ return {update,snapshot:()=>({events:previous,pending:new Set(pending)})}
+}
 export function eventOffset(old,events,top,step,nextStep){
  if(top<=8||!old.length)return 0
  if(old===events&&step===nextStep)return top
@@ -25,7 +61,7 @@ export function eventOffset(old,events,top,step,nextStep){
  return top
 }
 
-export function createEventWindow(root,onTargets){
+export function createEventWindow(root,onTargets,latest){
  const list=root.ownerDocument.createElement('div')
  list.setAttribute('role','list')
  list.style.cssText='position:relative;overflow-anchor:none'
@@ -35,6 +71,7 @@ export function createEventWindow(root,onTargets){
   if(probe)observer?.unobserve(probe)
   probe=null;events=[];state=make=alarm=null;step=0;range=''
   list.replaceChildren();root.replaceChildren();onTargets([])
+  latest?.update([],true)
  }
  function render(force=false){
   if(!events.length)return
@@ -120,6 +157,7 @@ export function createEventWindow(root,onTargets){
   const measuring=!step
   render(true)
   if(measuring&&step)render()
+  latest?.update(rows,reset,i=>i*step<root.scrollTop)
  }
  return {clear,paint}
 }

@@ -12,8 +12,9 @@ export function resolveMode(layout,count,width){
 }
 export function siteProblem(item){
  const f=item.frame
+ const available='groupAvailable' in item?item.groupAvailable:f?.available
  if(item.site.authMode==='admin'&&item.site.authenticated===false&&!item.site.remember)return true
- return !!(f&&(f.authFailed||f.issues?.length||f.available!=null&&item.need!=null&&f.available<item.need))
+ return !!(f&&(f.authFailed||f.issues?.length||available!=null&&item.need!=null&&available<item.need))
 }
 export function order(items,{query='',group='',problems=false,sort='',ascending=true,priority=false,onlyStarred=false,focus=''}) {
  const text=query.trim().toLowerCase()
@@ -25,6 +26,7 @@ export function order(items,{query='',group='',problems=false,sort='',ascending=
  })
  function field(x){
   if(slots.some(k=>'e'+k===sort)&&x.minutes!=null&&x.minutes!==x.frame?.minutes)return null
+  if(sort==='available'&&'groupAvailable' in x)return x.groupAvailable
   return sort==='name'?x.site.name:x.frame?.[sort]
  }
  return selected.sort((a,b)=>{
@@ -55,8 +57,12 @@ function billingFields(ready,sum,costs){
 // detached card. Build aligned slots together so we scan a history only once.
 // Slots are local to the batch: range changes, offline/reconnect and mixed
 // sampling cadences must never pick up stale values from another send.
-function frameBuilder(minutes,costs,reuse){
+function frameBuilder(roster,minutes,costs,reuse){
  const plans=new Map(),charts=[]
+ // Resolve scope before filtering to a widget selection or online stations.
+ // A pool-only selection still has no front, even when every front is offline.
+ const grouped=roster.some(x=>x.role==='front'||x.role==='pool'||x.includeTraffic===false)
+ const errorSource=x=>x.includeTraffic??(!grouped||x.role==='front')
  function frame(list,selected='',universe=list){
   const target=list.filter(x=>x.site.enabled!==false&&(!selected||x.site.id===selected))
   const complete=onlineMetrics(target)
@@ -70,7 +76,8 @@ function frameBuilder(minutes,costs,reuse){
   const bills=onlineMetrics(target.filter(x=>x.billable!==false && x.includeBilling!==false))
   const at=ready.length&&ready.every(i=>Number.isFinite(i.frame.at))?Math.min(...ready.map(i=>i.frame.at)):null
   const users=sum('users')
-  const {coverage,ok,online,...errors}=onlineErrors(complete.online,minutes)
+  const sources=selected||!grouped?complete.online:complete.online.filter(errorSource)
+  const {coverage,ok,online:errorOnline,...errors}=onlineErrors(sources,minutes)
   const cached=reuse?.(ready)
   const points=cached||[]
   if(!cached&&at!=null&&users!=null){
@@ -93,7 +100,9 @@ function frameBuilder(minutes,costs,reuse){
   }
   const single=selected&&target.length?target[0].site:null
   return {name:single?.name||'全站监控',color:single?.color||'#2469f2',online:complete.online.length,total:target.length,at,
-   users,available:capacity.sum('available'),need:capacity.sum('need'),
+   errorOnline,...(single&&!errorSource(target[0])?{errorSource:false}:{}),
+   // Front traffic already includes its pools. Only available stock comes from capacity.
+   users,available:capacity.sum('available'),need:sum('need'),
    rpm:sum('rpm'),tpm:sum('tpm'),...billingFields(bills.online,bills.sum,costs),coverage,...errors,points,minutes}
  }
  function finish(){
@@ -122,7 +131,7 @@ function frameBuilder(minutes,costs,reuse){
  return {frame,finish}
 }
 export function makeWidget(list,minutes,costs,selected=''){
- const batch=frameBuilder(minutes,costs)
+ const batch=frameBuilder(list,minutes,costs)
  const result=batch.frame(list,selected)
  batch.finish()
  return result
@@ -131,7 +140,7 @@ export function widgetFrames(list,subset,minutes,costs){
  return projectFrames(list,subset,minutes,costs)
 }
 function projectFrames(list,subset,minutes,costs,reuse){
- const batch=frameBuilder(minutes,costs,reuse)
+ const batch=frameBuilder(list,minutes,costs,reuse)
  const snapshot=batch.frame(list)
  const combined=subset===list?snapshot:batch.frame(subset,'',list)
  const sites=list.map(x=>({id:x.site.id,...batch.frame([x],x.site.id)}))

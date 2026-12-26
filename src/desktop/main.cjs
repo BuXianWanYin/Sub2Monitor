@@ -164,6 +164,8 @@ async function createBridge() {
       }
       const value = rendererResult(op, await service(op, payload || {}));
       if(op==='supplements'&&!value)return {ok:true,value:wire(op,payload,null)};
+      // Only a committed deletion is authoritative. A sync frame can omit paused sites.
+      if (op === 'remove' && !value.some(s => s.id === payload.id)) widget.forgetPosition(payload.id);
       copies.observe(op==='supplements'?'poll':op,payload || {},value);
       noticeIndex.update(op==='supplements'?'poll':op,payload || {},value);
       if (['logout','remove','save','toggle'].includes(op)||value?.authFailed) toast.close();

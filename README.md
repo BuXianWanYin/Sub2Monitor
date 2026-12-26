@@ -14,7 +14,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
     <img src="docs/images/dashboard-light.png" width="960" alt="横屏演示：前端青岚下展开云汐和星野两个号池，右侧为告警记录">
   </picture>
-  <p><sub>v1.3.19 · 演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
+  <p><sub>界面预览 · 演示数据 · <a href="docs/images/dashboard-light.png">浅色预览</a> / <a href="docs/images/dashboard-dark.png">深色预览</a></sub></p>
 </div>
 
 Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) 管理接口，不需要 SSH、数据库权限或单独的采集服务。分组、告警和费用折算都在本机处理，不改变服务端调度或扣费。
@@ -23,15 +23,15 @@ Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) �
 
 ## 下载与安装
 
-[**v1.3.19 · 移动端 Build 41**](https://github.com/BuXianWanYin/Sub2Monitor/releases/tag/v1.3.19)　[版本记录](https://github.com/BuXianWanYin/Sub2Monitor/releases)　[SHA-256 校验清单](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/SHA256SUMS)
+[**v1.3.26 · 移动端 Build 48**](https://github.com/BuXianWanYin/Sub2Monitor/releases/tag/v1.3.26)　[版本记录](https://github.com/BuXianWanYin/Sub2Monitor/releases)　[SHA-256 校验清单](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.26/SHA256SUMS)
 
 | 系统 | 安装包 | 安装前须知 |
 | --- | --- | --- |
-| Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
-| macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
-| macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
-| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-android-release.apk) | 已验证从 v1.3.18 正式版覆盖升级。旧调试版签名不同。 |
-| iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.19/Sub2Monitor-1.3.19-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
+| Windows x64 | [便携版 EXE](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.26/Sub2Monitor-1.3.26-win-x64.exe) | 直接运行，无需安装。未做代码签名。 |
+| macOS · Apple 芯片 | [ARM64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.26/Sub2Monitor-1.3.26-mac-arm64.dmg) | 适用于 M 系列。仅本地签名，未经 Apple 公证。 |
+| macOS · Intel | [x64 DMG](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.26/Sub2Monitor-1.3.26-mac-x64.dmg) | 在「关于本机」中确认处理器。仅本地签名，未经 Apple 公证。 |
+| Android 7.0+ | [正式签名 APK](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.26/Sub2Monitor-1.3.26-android-release.apk) | 已在 Android 16 模拟器验证从 v1.3.19 正式版覆盖升级。调试版签名不同。 |
+| iPhone / iPad · 系统 15+ | [真机 IPA](https://github.com/BuXianWanYin/Sub2Monitor/releases/download/v1.3.26/Sub2Monitor-1.3.26-ios-arm64-unsigned.ipa) | **未签名，不能直接安装。** 小组件需系统 17+，请按[签名与安装指南](docs/ios-widget.md#签名与安装)保留扩展和共享权限。 |
 
 <details>
 <summary>如何校验下载文件？</summary>
@@ -41,7 +41,7 @@ Sub2Monitor 通过 HTTPS 直连 [Sub2API](https://github.com/Wei-Shaw/sub2api) �
 **Windows · PowerShell**
 
 ```powershell
-$file = 'Sub2Monitor-1.3.19-win-x64.exe'
+$file = 'Sub2Monitor-1.3.26-win-x64.exe'
 $expected = ((Get-Content "$file.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
     throw 'SHA-256 不匹配'
@@ -52,10 +52,21 @@ if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) {
 **macOS · 终端**（以 Apple 芯片为例）
 
 ```sh
-shasum -a 256 -c Sub2Monitor-1.3.19-mac-arm64.dmg.sha256
+shasum -a 256 -c Sub2Monitor-1.3.26-mac-arm64.dmg.sha256
 ```
 
 </details>
+
+## 1.3.26 更新重点
+
+| 使用场景 | 变化 |
+| --- | --- |
+| 多站点常驻 | 重用数值格式和号池明细。即使总数不变，各池分配改变时，明细也会更新。 |
+| 告警与布局 | 从统计或详情返回时恢复原筛选与滚动位置，不再保留旧列表。切换布局或清空筛选结果时，释放已移除的卡片。 |
+| 桌面通知与挂件 | Windows、macOS 更早释放隐藏的通知窗口，不缩短阅读时间。永久移除站点时一并清理其独立挂件位置，暂停不会抹掉位置。 |
+| 手机与平板 | Android 优化桌面小组件重绘；iPhone、iPad 复用小组件与实时活动的数字格式和分组汇总结果。 |
+
+以上优化不降低采样频率。桌面端、前台应用与系统小组件的刷新机制不同，详见[挂件与小组件](#桌面挂件与手机小组件)。
 
 ## 快速开始
 
@@ -101,7 +112,9 @@ shasum -a 256 -c Sub2Monitor-1.3.19-mac-arm64.dmg.sha256
 - **暂停与恢复**：收起卡片不影响采样。点「暂停」才会隐藏该站，并将它移出汇总和告警。误点可撤销，也可在站点列表恢复。暂停前端不会自动暂停后端。
 - **拖动分隔条**：上拉告警区时，趋势图随卡片缩小；下拉恢复。空间不足时滚动卡片区查看其余站点。宽屏可在「布局与筛选」启用右侧告警。
 
-分组按设备保存。一个号池可关联多个前端，全站容量只计一次。前端流量与后端流量不叠加。[查看统计口径](docs/monitoring.md#前端分组与共享号池)
+分组按设备保存。一个号池可关联多个前端，同一个号池在全站只计一次。
+
+**如何核对汇总？** 假设两个前端分别有 228、202 并发，每号 20 并发。全站并发为 430，最低账号为 12 + 11 = 23。P1、P2、P3 承接的是前端已统计的请求，不再叠加其并发、RPM、TPM、最低账号和错误码。开启「计入自有号池」只改变可用账号数。前后端告警记录均保留。[查看统计口径](docs/monitoring.md#前端分组与共享号池)
 
 ## 告警与费用
 
@@ -150,7 +163,7 @@ shasum -a 256 -c Sub2Monitor-1.3.19-mac-arm64.dmg.sha256
 
 **为什么错误码有计数，告警列表却没有对应账号？**
 
-卡片按趋势窗口统计，告警列表默认查看最近一小时，可另选更短时段。请先检查筛选条件和 `ops.errors.read`。如果上游只返回汇总，客户端不会猜测账号名。[了解统计范围与限制](docs/monitoring.md#错误码与告警)
+全站错误码只统计在线前端；号池卡片显示本池数据，告警列表同时保留前后端明细。卡片按趋势窗口统计，告警列表默认查看最近一小时，可另选更短时段。请先检查筛选条件和 `ops.errors.read`。如果上游只返回汇总，客户端不会猜测账号名。[了解统计范围与限制](docs/monitoring.md#错误码与告警)
 
 **升级会丢失配置吗？**
 

@@ -190,3 +190,4 @@ export function renderPrism(cards,items,{minutes=5,costs=true,usage=false,compac
  })
  if(focused&&document.activeElement!==focused&&cards.contains(focused))focused.focus({preventScroll:true})
 }
+renderPrism.release=cards=>mounts.delete(cards)

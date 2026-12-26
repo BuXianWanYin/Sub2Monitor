@@ -37,6 +37,15 @@
 .ax-sample .panel{box-shadow:0 4px 12px #284f7612}
 .ax-sample .ax-line{flex-wrap:wrap}
 #axFeedback:empty{display:none}
+/* Use existing header space, never overlay the account or copy hit areas. */
+#feedLatest,#axLatest{white-space:nowrap;flex:none;min-height:26px;font-size:12px;font-weight:600;padding:3px 6px;border-radius:9px;font-variant-numeric:tabular-nums}
+#feedLatest{color:var(--ctl-accent);background:var(--ctl-active);box-shadow:var(--ctl-rim)}
+#alerts:is(.short,.folded) #feedLatest,#alerts:not(.short,.folded) #feedLatest:not([hidden])+#feedToggle b{display:none}
+#modal #axLatest{color:var(--blue);background:var(--dg-picked);box-shadow:var(--dg-shadow)}
+#axCount{white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#alertRecords [data-act=ax-stats]{flex:none}
+#axList{overflow-anchor:none}
+#modal #alertStats .ax-line .bad{color:var(--red)}
 @media(max-width:365px){
  .ax-chips button{padding-inline:7px}
  .ax-link{padding-inline:3px}

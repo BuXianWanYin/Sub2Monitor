@@ -15,8 +15,6 @@ import android.util.TypedValue;
 import android.util.SparseIntArray;
 import android.view.View;
 import android.widget.RemoteViews;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Locale;
 
 /** Renders snapshots and forwards explicit taps. No polling or credentials here. */
@@ -29,6 +27,7 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
     private static final int[] CODES = {R.id.code_429, R.id.code_529, R.id.error_code_2, R.id.error_code_3};
     private static final int[] VALUES = {R.id.widget_429, R.id.widget_529, R.id.error_value_2, R.id.error_value_3};
     private static final SparseIntArray pages = new SparseIntArray();
+    private static final String[] RATE_UNITS = {"", "K", "M", "B", "T", "P"};
     private static WidgetSnapshot latest;
     private static final Handler expiry = new Handler(Looper.getMainLooper());
     private static Runnable clearExpired;
@@ -47,9 +46,12 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
             long now = System.currentTimeMillis();
             if (WidgetSnapshot.isFresh(now, snapshot.at)) {
                 Context app = context.getApplicationContext();
-                clearExpired = () -> {
-                    synchronized (MonitorWidgetProvider.class) {
-                        if (snapshot == latest) rebind(app);
+                // Do not pin the full snapshot in the timeout after current() evicts it.
+                clearExpired = new Runnable() {
+                    @Override public void run() {
+                        synchronized (MonitorWidgetProvider.class) {
+                            if (clearExpired == this) rebind(app);
+                        }
                     }
                 };
                 expiry.postDelayed(clearExpired, WidgetSnapshot.MAX_AGE_MS - (now - snapshot.at));
@@ -169,10 +171,8 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         if (n < 1000) return WidgetSnapshot.compact(n);
         double value = n;
         int i = 0;
-        String[] suffix = {"", "K", "M", "B", "T", "P"};
-        while (value >= 999.995 && i + 1 < suffix.length) { value /= 1000; i++; }
-        return new java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols.getInstance(Locale.US))
-                .format(value) + suffix[i];
+        while (value >= 999.995 && i + 1 < RATE_UNITS.length) { value /= 1000; i++; }
+        return WidgetSnapshot.decimal(value, true) + RATE_UNITS[i];
     }
 
     private static String capacity(Context c, WidgetSnapshot s) {
@@ -201,8 +201,8 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
                               int width, int height) {
         boolean available = sample != null && sample.points.length > 0;
         show(view, field, available);
-        view.setImageViewBitmap(field, available
-                ? WidgetChart.draw(sample.points, color, width, height) : null);
+        if (available) view.setImageViewBitmap(field, WidgetChart.draw(sample.points, color, width, height));
+        else view.setImageViewResource(field, 0);
     }
 
     private static String cash(double value) {
@@ -218,8 +218,7 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         if (ms < 0) return "—";
         if (ms < 1000) return ms + "ms";
         if (ms >= 1000000) return "999+s";
-        return new java.text.DecimalFormat(ms >= 100000 ? "0.#" : "0.##",
-                java.text.DecimalFormatSymbols.getInstance(Locale.US)).format(ms / 1000.0) + "s";
+        return WidgetSnapshot.decimal(ms / 1000.0, ms < 100000) + "s";
     }
 
     private static void text(RemoteViews v, int field, String value) {
@@ -275,12 +274,13 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
                 height >= 69 && (s.today >= 0 || s.lifetime >= 0);
         size(row, R.id.row_name, height >= 60 ? 15 : details && height < 53 ? 10 : 11);
         show(row, R.id.row_capacity, height >= 34 && s != null);
-        String stamp = s == null ? "" : new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(s.at));
+        String stamp = s == null ? "" : WidgetSnapshot.time(s.at);
         String description = context.getString(R.string.widget_row_desc, site.name, users, available, stamp);
         show(row, R.id.row_stats, details);
         if (details) description += stats(context, row, s, false);
-        text(row, R.id.row_rate, rate ? flow(context, s) : "");
-        if (rate) description += "，" + flow(context, s);
+        String rateText = rate ? flow(context, s) : "";
+        text(row, R.id.row_rate, rateText);
+        if (rate) description += "，" + rateText;
         show(row, R.id.row_finance, finance);
         if (!columns) show(row, R.id.row_amounts, amounts);
         if (finance || amounts) {
@@ -397,6 +397,18 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         if (single) {
             stats(context, view, detail, true);
             view.setTextViewText(R.id.widget_single_rate, flow(context, detail));
+        } else {
+            view.setImageViewResource(R.id.single_cpu_ring, 0);
+            view.setImageViewResource(R.id.single_ram_ring, 0);
+            view.setTextViewText(R.id.single_cpu, "");
+            view.setTextViewText(R.id.single_ram, "");
+            view.setTextViewText(R.id.single_sla, "");
+            view.setTextViewText(R.id.single_ttft, "");
+            view.setTextViewText(R.id.widget_single_rate, "");
+        }
+        if (!summary) {
+            view.setTextViewText(R.id.widget_total, "");
+            view.setTextViewText(R.id.widget_available, "");
         }
         show(view, R.id.widget_finance, footer);
         text(view, R.id.widget_footer_today, footer ? cost : "");
@@ -405,27 +417,33 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
         text(view, R.id.widget_lifetime, hero && !footer && height >= 110 ? lifetime : "");
         if (!hero) {
             // RemoteViews.reapply does not reset children hidden by a parent.
+            view.setTextViewText(R.id.widget_users, "");
+            view.setTextViewText(R.id.widget_capacity, "");
+            view.setTextViewText(R.id.widget_label, "");
             text(view, R.id.widget_small_resources, "");
             text(view, R.id.widget_small_quality, "");
             text(view, R.id.widget_tokens, "");
             text(view, R.id.widget_traffic, "");
-            view.setImageViewBitmap(R.id.widget_graph, null);
+            view.setImageViewResource(R.id.widget_graph, 0);
         }
         show(view, R.id.widget_hero, hero);
         show(view, R.id.widget_codes, codes);
         view.removeAllViews(R.id.widget_rows);
         view.removeAllViews(R.id.widget_columns);
-        if (s != null) {
-            String time = new SimpleDateFormat("HH:mm:ss",
-                    Locale.US).format(new Date(s.at));
+        if (s == null) {
+            view.setTextViewText(R.id.widget_time, "");
+            view.setTextViewText(R.id.widget_small_time, "");
+            view.setTextViewText(R.id.widget_online, "");
+        } else {
+            String time = WidgetSnapshot.time(s.at);
             String stamp = context.getString(R.string.widget_stamp, time);
             view.setTextViewText(R.id.widget_time, width >= 300 ? stamp : time);
             view.setTextViewText(R.id.widget_small_time, stamp);
             view.setTextViewText(R.id.widget_online, context.getString(R.string.widget_ratio, s.online, s.total));
             view.setTextColor(R.id.widget_online, context.getColor(
                     s.online == s.total ? R.color.widget_good : R.color.widget_warn));
-            String users = WidgetSnapshot.compact(s.users);
-            String available = capacity(context, s);
+            String users = summary || hero ? WidgetSnapshot.compact(s.users) : "";
+            String available = summary || hero ? capacity(context, s) : "";
             int status = context.getColor(s.shortage() ? R.color.widget_danger : R.color.widget_ink);
             if (summary) {
                 view.setTextViewText(R.id.widget_total, context.getString(R.string.widget_summary, users));
@@ -458,12 +476,9 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
                         context.getColor(detail.sla < 0 || detail.sla >= 95 ? R.color.widget_ink
                                 : detail.sla < 90 ? R.color.widget_danger : R.color.widget_warn));
                 boolean tokens = !footer && (large || small && width < 146 && height >= 164) && s.tokens >= 0;
-                show(view, R.id.widget_traffic, traffic);
-                show(view, R.id.widget_tokens, tokens);
-                view.setTextViewText(R.id.widget_traffic, context.getString(R.string.widget_traffic,
-                        throughput(s.rpm), throughput(s.tpm)));
-                view.setTextViewText(R.id.widget_tokens, context.getString(R.string.widget_tokens,
-                        throughput(s.tokens)));
+                text(view, R.id.widget_traffic, traffic ? flow(context, s) : "");
+                text(view, R.id.widget_tokens, tokens ? context.getString(R.string.widget_tokens,
+                        throughput(s.tokens)) : "");
                 show(view, R.id.widget_wait, s.points.length == 0);
                 int chartHeight = bodyHeight - (small ? 20 : large ? 55 : 39) - (smallStamp ? 13 : 0)
                         - (cost.isEmpty() || footer ? 0 : 16) - (traffic ? 14 : 0) - (tokens ? 14 : 0)
@@ -525,7 +540,7 @@ public class MonitorWidgetProvider extends AppWidgetProvider {
             view.setTextColor(VALUES[slot], context.getColor(alarm ? R.color.widget_danger : R.color.widget_ink));
             String exact = value < 0 ? context.getString(R.string.widget_missing) : Long.toString(value);
             view.setContentDescription(CELLS[slot], valid
-                    ? context.getString(R.string.widget_reading, code, exact, s.covered(i), s.online) : "");
+                    ? context.getString(R.string.widget_reading, code, exact, s.covered(i), s.errorOnline) : "");
         }
         return view;
     }

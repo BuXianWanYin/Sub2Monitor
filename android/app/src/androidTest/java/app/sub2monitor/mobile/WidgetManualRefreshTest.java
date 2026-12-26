@@ -84,6 +84,7 @@ public class WidgetManualRefreshTest {
             assertEquals(4,root.need);
             assertEquals(-1,root.lifetime,0);
             assertEquals(2,root.value(0));
+            assertEquals(2,root.errorOnline);
             assertEquals(2,root.sites.size());
             assertEquals("授权失效",WidgetManualRefresh.sample(data,A,null,end,(x,k,r,t)->{throw new SecurityException();}).message);
             JSONObject suspend=new JSONObject().put("suspend",true);
@@ -143,16 +144,26 @@ public class WidgetManualRefreshTest {
             assertEquals(44,root.tpm);
             assertEquals(46,root.tokens);
             assertEquals(4,root.available);
-            assertEquals(8,root.need);
+            assertEquals(4,root.need); // ceil(21/20) + ceil(21/20), independent of the four pools
+            assertFalse(root.shortage());
             assertEquals(200,root.today,0.01);
             assertEquals(800,root.lifetime,0.01);
-            assertEquals(5,root.value(0));  // per-site errors still include backends
+            assertEquals(5,root.online);
+            assertEquals(2,root.errorOnline);
+            assertEquals(2,root.covered(0));
+            assertEquals(2,root.value(0));
+            assertEquals(2,root.e429);
+            assertEquals(6,root.value(1));
+            assertEquals(6,root.e529);
+            assertEquals(1,root.find(D).sample.value(0));
             assertArrayEquals(new long[]{42},root.points);
             assertEquals(-1,root.find(D).sample.today,0);
             WidgetManualRefresh.Result one=WidgetManualRefresh.sample(data,D,root,end,WidgetManualRefreshTest::read);
             assertNotNull(one.site);
             assertNull(one.summary);
             assertEquals(21,one.site.sample.users);
+            assertEquals(3,one.site.sample.value(1));
+            assertEquals(2,one.site.sample.need);
             assertEquals(-1,one.site.sample.lifetime,0);
 
             conf.getJSONArray("sites").getJSONObject(1).put("includeBilling",false).put("billable",false);
@@ -160,6 +171,7 @@ public class WidgetManualRefreshTest {
             root=WidgetManualRefresh.sample(WidgetGrants.load(c),"",null,end,WidgetManualRefreshTest::read).summary;
             assertEquals(42,root.users);
             assertEquals(100,root.today,0);
+            assertEquals(2,root.value(0));
             assertEquals(400,root.lifetime,0);
             assertEquals(-1,root.find(B).sample.today,0);
             conf.put("showAmounts",false);
@@ -189,9 +201,21 @@ public class WidgetManualRefreshTest {
             assertEquals(-1,root.tokens);
             assertEquals(-1,root.available);
             assertEquals(-1,root.need);
+            assertEquals(0,root.errorOnline);
+            assertEquals(0,root.covered(0));
+            assertEquals(-1,root.value(0));
+            assertEquals(-1,root.e529);
             assertEquals(0,root.points.length);
             assertEquals(-1,root.today,0);
             assertEquals(21,root.find(C).sample.users);
+            sites.getJSONObject(0).put("includeTraffic",true);
+            WidgetGrants.sync(c,conf);
+            root=WidgetManualRefresh.sample(WidgetGrants.load(c),"",null,
+                    SystemClock.elapsedRealtime()+6000,WidgetManualRefreshTest::read).summary;
+            assertEquals(-1,root.available);
+            assertEquals(2,root.need);
+            assertEquals(1,root.errorOnline);
+            assertEquals(1,root.value(0));
             sites.getJSONObject(0).put("includeBilling","yes");
             try {
                 WidgetGrants.sync(c,conf);
@@ -199,5 +223,25 @@ public class WidgetManualRefreshTest {
             } catch (IllegalArgumentException expected) {}
             assertFalse(WidgetGrants.load(c).has("grants"));
         } finally { WidgetGrants.sync(c,config(false)); }
+    }
+
+    @Test public void errorCoverageUsesTrafficSourcesForEachCode() throws Exception {
+        long now=System.currentTimeMillis();
+        JSONObject snapshot=new JSONObject().put("online",5).put("total",5).put("at",now)
+                .put("minutes",5).put("codes",new JSONArray("[529,429,503]"))
+                .put("values",new JSONArray("[6,2,10]")).put("limits",new JSONArray("[null,1,9]"))
+                .put("coverage",new JSONArray("[2,1,2]")).put("errorOnline",2);
+        WidgetSnapshot root=MonitorWidgetPlugin.decode(snapshot,now);
+        assertEquals(5,root.online);
+        assertEquals(2,root.errorOnline);
+        assertEquals(6,root.value(0));
+        assertEquals(1,root.covered(1));
+        assertEquals(-1,root.value(1));
+        assertFalse(root.alarm(1));
+        assertTrue(root.alarm(2));
+        snapshot.remove("errorOnline");
+        assertEquals(-1,MonitorWidgetPlugin.decode(snapshot,now).value(2));
+        snapshot.put("errorOnline",0).put("coverage",new JSONArray("[0,0,0]"));
+        assertEquals(-1,MonitorWidgetPlugin.decode(snapshot,now).value(2));
     }
 }

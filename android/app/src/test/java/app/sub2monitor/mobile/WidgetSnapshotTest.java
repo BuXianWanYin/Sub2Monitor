@@ -4,6 +4,23 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class WidgetSnapshotTest {
+    @Test public void reusedFormattersKeepPrecisionAndFollowLocalTime() {
+        assertEquals("100k", WidgetSnapshot.compact(100000));
+        assertEquals("1M", WidgetSnapshot.compact(999950));
+        assertEquals("1.16", WidgetSnapshot.decimal(1.16, true));
+        assertEquals("1.2", WidgetSnapshot.decimal(1.16, false));
+        assertEquals("1.16", WidgetSnapshot.decimal(1.16, true));
+        java.util.TimeZone original = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
+            assertEquals("00:00:00", WidgetSnapshot.time(0L));
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("GMT+08:00"));
+            assertEquals("08:00:00", WidgetSnapshot.time(0L));
+        } finally {
+            java.util.TimeZone.setDefault(original);
+        }
+    }
+
     @Test public void seriesNeverPadsOrConvertsMissingSamplesToZero() {
         assertArrayEquals(new long[]{0, 8, 3}, WidgetSnapshot.series(new Object[]{0, 8, 3}));
         assertArrayEquals(new long[]{7}, WidgetSnapshot.series(new Object[]{7}));

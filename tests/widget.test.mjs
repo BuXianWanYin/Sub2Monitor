@@ -343,6 +343,19 @@ test('widget IPC rejects partial or malformed totals; fallback respects custom c
  assert.deepEqual(wins[0].last.snapshot.coverage,[1,1])
 })
 
+test('widget IPC keeps pool details while fallback totals and coverage use only eligible rows',async t=>{
+ const {start,wins}=setup(t),c=start()
+ const sites=[data.sites[0],{...data.sites[1],errorSource:false,e429:88}]
+ await c.invoke({...data,action:'open',ids:[S2,S4],mode:'vertical',sites})
+ const {snapshot:s,sites:rows}=wins[0].last
+ assert.deepEqual([s.online,s.total,s.errorOnline,s.coverage,s.e429],[2,2,1,[1,0],99])
+ assert.equal(rows[1].e429,88)
+ for(const errorOnline of [0,3,'1',null]){
+  const bad=widgetData('overview',{online:2,total:2,errorOnline,coverage:[1,1],e429:4})
+  assert.equal(bad.e429,null)
+ }
+})
+
 test('summary-only IPC ignores unrelated rows, but never drops updated counts, trend history or privacy',async t=>{
  const {start,wins,reports}=setup(t),c=start()
  const first={...data.snapshot,online:3,total:3,users:75,at:12345,points:[2,4,6],today:31.5,
@@ -478,4 +491,61 @@ test('Windows ignores a saved capsule preference and rejects direct capsule acti
  await c.invoke({...data,action:'sync'})
  await assert.rejects(c.invoke({...data,action:'capsule',enabled:true}))
  assert.equal(wins.length,0)
+})
+
+test('Mac removal during a drag forgets the site but refreshes and restores the all-site capsule',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ const {start,file,wins}=setup(t),c=start({platform:'darwin'})
+ await c.invoke({...data,action:'capsule',enabled:true})
+ await c.invoke({...data,action:'open',mode:'overview',ids:[S2]})
+ await c.invoke({...data,action:'open',mode:'site',ids:[S2]})
+ const [capsule,group,site]=wins
+ site.setBounds({...site.rect,x:-812,y:190})
+ site.emit('move') // macOS uses the timer, not a separate moved event.
+ c.forgetPosition(S2)
+ assert(site.isDestroyed())
+ assert.deepEqual(JSON.parse(fs.readFileSync(file)).detached,[])
+ const remaining={action:'sync',sites:data.sites.slice(1),snapshot:{total:2,online:2,users:82,points:[75,82]}}
+ await c.invoke(remaining)
+ t.mock.timers.tick(500)
+ assert(group.isDestroyed())
+ assert(!capsule.isDestroyed())
+ assert.deepEqual(capsule.last.snapshot.points,[75,82])
+ const saved=JSON.parse(fs.readFileSync(file))
+ assert.deepEqual(saved.detached,[])
+ assert.deepEqual(saved.ids,[])
+ assert.equal(saved.capsule,true)
+ c.dispose()
+ const next=start({platform:'darwin'})
+ await next.invoke(remaining)
+ assert.deepEqual(wins.filter(w=>w.alive).map(w=>w.last.mode),['capsule'])
+ assert.equal(wins.at(-1).last.snapshot.users,82)
+})
+
+test('only committed removal forgets detached positions; stale move and preview cannot restore them',async t=>{
+ const {start,file,wins}=setup(t),c=start()
+ await c.invoke({...data,action:'open',mode:'site',ids:[S2,S4]})
+ wins[0].rect.x=-834;wins[0].emit('move')
+ await c.invoke({...data,action:'sync',sites:data.sites.slice(1)})
+ await c.invoke({...data,action:'open',mode:'site',ids:[S2]})
+ assert.equal(wins.at(-1).rect.x,-834)
+ const old=wins[1]
+ old.emit('move')
+ c.forgetPosition(S4)
+ old.emit('moved')
+ assert(old.isDestroyed())
+ assert.deepEqual(c.status().detached,[S2])
+ c.forgetPosition(S4)
+ await c.invoke({preview:true,action:'sync',sites:[],snapshot:{}})
+ c.dispose()
+ const saved=JSON.parse(fs.readFileSync(file,'utf8'))
+ assert.deepEqual(saved.detached.map(e=>[e.id,e.x]),[[S2,-834]])
+})
+test('removing queued site cancels the pending launch without clearing other windows',async t=>{
+ const {start,wins}=setup(t),c=start()
+ const ready=c.invoke({...data,action:'open',mode:'site',ids:[S2,S4]})
+ c.forgetPosition(S4)
+ await ready
+ assert.equal(wins.length,1)
+ assert.deepEqual(c.status().detached,[S2])
 })

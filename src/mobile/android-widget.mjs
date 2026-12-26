@@ -12,16 +12,19 @@ function counters(sample) {
   // The first two keys are historical positions, not literal codes.
   // A partial window must not display a misleading zero or local subtotal.
   const {codes,coverage} = sample
+  const eligible = sample.errorOnline === undefined ? online : count(sample.errorOnline)
+  const errorOnline = eligible !== null && eligible <= online ? eligible : 0
   const validCodes = Array.isArray(codes) && codes.length > 0 &&
     codes.length <= allowed.length && codes.every(allowedCode) && new Set(codes).size === codes.length
   if (codes !== undefined && !validCodes) return {}
   const selected = validCodes ? codes : [429,529]
   const values = slotsFor(selected).map((slot,i) => {
-    if (coverage !== undefined && (!Array.isArray(coverage) || count(coverage[i]) !== online)) return null
+    if (!errorOnline || coverage !== undefined && (!Array.isArray(coverage) || count(coverage[i]) !== errorOnline)) return null
     return count(sample['e'+slot])
   })
   return {
     at, online, total, minutes,
+    ...(sample.errorOnline === undefined ? {} : {errorOnline}),
     users: count(sample.users),
     available: count(sample.available),
     need: count(sample.need),
@@ -31,8 +34,8 @@ function counters(sample) {
       limits: selected.map((_,i) => limitOf(sample.limits?.[i])),
       coverage: selected.map((_,i) => {
         const n = count(coverage?.[i])
-        if (coverage === undefined) return values[i] === null ? 0 : online
-        return n !== null && n <= online ? n : 0
+        if (coverage === undefined) return values[i] === null ? 0 : errorOnline
+        return n !== null && n <= errorOnline ? n : 0
       })
     } : {})
   }

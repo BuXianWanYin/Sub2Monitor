@@ -7,7 +7,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
@@ -16,6 +15,8 @@ import java.util.concurrent.atomic.AtomicLong;
 final class WidgetManualRefresh {
     private WidgetManualRefresh() {}
     private static final Handler main = new Handler(Looper.getMainLooper());
+    // Expiry owns only the current single-site frames, never broadcast deadlines.
+    private static final Handler singleExpiry = new Handler(Looper.getMainLooper());
     private static final ExecutorService coordinator = Executors.newSingleThreadExecutor();
     private static final ExecutorService readers = Executors.newFixedThreadPool(3);
     private static final Map<Integer,String> messages = new ConcurrentHashMap<>();
@@ -38,9 +39,23 @@ final class WidgetManualRefresh {
         return current == null || current.sample == null || current.sample.at < saved.sample.at ? saved : current;
     }
 
+    private static synchronized void clearSingles() {
+        singleExpiry.removeCallbacksAndMessages(null);
+        singles.clear();
+    }
+
+    private static synchronized void remember(Context c, WidgetSnapshot.Site site, long version) {
+        if (epoch.get() != version) return;
+        WidgetSnapshot.Site old = singles.put(site.id, site);
+        if (old != null) singleExpiry.removeCallbacksAndMessages(old);
+        singleExpiry.postAtTime(() -> {
+            if (singles.remove(site.id, site)) MonitorWidgetProvider.rebind(c);
+        }, site, SystemClock.uptimeMillis() + WidgetSnapshot.MAX_AGE_MS);
+    }
+
     static void invalidate(Context c) {
         epoch.incrementAndGet();
-        singles.clear();
+        clearSingles();
         messages.clear();
         // A prior configuration may have shown amounts or a now-disabled site.
         MonitorWidgetProvider.publish(c,null);
@@ -48,19 +63,15 @@ final class WidgetManualRefresh {
 
     static void fromApp(Context c, WidgetSnapshot value) {
         epoch.incrementAndGet();
-        singles.clear();
+        clearSingles();
         MonitorWidgetProvider.publish(c,value);
         main.post(() -> {
             if (serviceTap != -1) {
                 int id=serviceTap;
                 serviceTap=-1;
-                message(c,id,value==null ? "暂无新数据" : time(value.at));
+                message(c,id,value==null ? "暂无新数据" : WidgetSnapshot.time(value.at));
             }
         });
-    }
-
-    private static String time(long at) {
-        return new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(at));
     }
 
     private static void message(Context c, int id, String text) {
@@ -129,13 +140,10 @@ final class WidgetManualRefresh {
                         return;
                     }
                     if (value.summary!=null) {
-                        singles.clear();
+                        clearSingles();
                         MonitorWidgetProvider.publish(c,value.summary);
                     } else if (value.site!=null) {
-                        singles.put(selected,value.site);
-                        main.postDelayed(() -> {
-                            if (singles.remove(selected,value.site)) MonitorWidgetProvider.rebind(c);
-                        },WidgetSnapshot.MAX_AGE_MS);
+                        remember(c, value.site, version);
                     }
                     message(c,id,value.message);
                 } finally { finish(token); }
@@ -196,7 +204,7 @@ final class WidgetManualRefresh {
             return new Result(ex.getCause() instanceof SecurityException?"授权失效":"刷新失败");
         } catch(TimeoutException timeout){return new Result("刷新超时");}
         finally {for(Future<?> f:tasks)f.cancel(true);}
-        Result result=new Result(time(rows.get(0).sample.at));
+        Result result=new Result(WidgetSnapshot.time(rows.get(0).sample.at));
         if(!all && sites.length()>1) result.site=rows.get(0);
         else result.summary=aggregate(data,rows,prior);
         return result;
@@ -212,22 +220,8 @@ final class WidgetManualRefresh {
         WidgetSnapshot first=rows.get(0).sample;
         long users=0,available=0,need=0,rpm=0,tpm=0,tokens=0,at=first.at,e429=0,e529=0;
         double today=0,lifetime=0;
-        int n=first.size();
-        Object[] codes=new Object[n],values=new Object[n],coverage=new Object[n],limits=new Object[n];
-        JSONArray thresholds=data.optJSONArray("limits");
-        for(int i=0;i<n;i++){
-            codes[i]=first.code(i);
-            limits[i]=thresholds==null?null:thresholds.opt(i);
-            long count=0,covered=0;
-            for(WidgetSnapshot.Site site:rows){
-                WidgetSnapshot row=site.sample;
-                if(!first.sameOrder(row))throw new IllegalArgumentException();
-                count=add(count,row.value(i));
-                if(row.value(i)>=0) covered++;
-            }
-            values[i]=count; coverage[i]=covered;
-        }
-        boolean traffic=false, capacity=false, bills=false;
+        List<WidgetSnapshot> traffic=new ArrayList<>();
+        boolean capacity=false, bills=false;
         JSONObject sites=data.getJSONObject("sites");
         // The app resolves active parents. Each station ID appears just once in
         // this roster, even if its pool card is rendered under several fronts.
@@ -236,26 +230,43 @@ final class WidgetManualRefresh {
             JSONObject cfg=sites.getJSONObject(site.id);
             at=Math.min(at,row.at);
             if (included(cfg,"includeTraffic")) {
-                traffic=true;
+                traffic.add(row);
+                e429=add(e429,row.e429);e529=add(e529,row.e529);
                 users=add(users,row.users);
+                // Each front already includes its downstream requests; round per site before summing.
+                need=add(need,row.need);
                 rpm=add(rpm,row.rpm);tpm=add(tpm,row.tpm);tokens=add(tokens,row.tokens);
             }
             if (included(cfg,"includeCapacity")) {
                 capacity=true;
-                available=add(available,row.available); need=add(need,row.need);
+                available=add(available,row.available);
             }
             if (included(cfg,"includeBilling")) {
                 bills=true;
                 today=money(today,row.today); lifetime=money(lifetime,row.lifetime);
             }
-            e429=add(e429,row.e429);e529=add(e529,row.e529);
+        }
+        WidgetSnapshot order=traffic.isEmpty()?first:traffic.get(0);
+        int n=order.size();
+        Object[] codes=new Object[n],values=new Object[n],coverage=new Object[n],limits=new Object[n];
+        JSONArray thresholds=data.optJSONArray("limits");
+        for(WidgetSnapshot row:traffic) if(!order.sameOrder(row))throw new IllegalArgumentException();
+        for(int i=0;i<n;i++){
+            codes[i]=order.code(i);
+            limits[i]=thresholds==null?null:thresholds.opt(i);
+            long count=0,covered=0;
+            for(WidgetSnapshot row:traffic){
+                count=add(count,row.value(i));
+                if(row.value(i)>=0) covered++;
+            }
+            values[i]=count; coverage[i]=covered;
         }
         // Empty scope means unavailable, not a measured zero.
-        if (!traffic) users=rpm=tpm=tokens=-1;
-        if (!capacity) available=need=-1;
+        if (traffic.isEmpty()) users=need=rpm=tpm=tokens=-1;
+        if (!capacity) available=-1;
         if (!bills) today=lifetime=-1;
         WidgetSnapshot root=WidgetSnapshot.make(System.currentTimeMillis(),at,rows.size(),rows.size(),
-            first.minutes,users,available,need,e429,e529);
+            first.minutes,users,available,need,e429,e529,traffic.size());
         if(root==null||!root.select(codes,values,limits,coverage))throw new IllegalArgumentException();
         root.rpm=rpm; root.tpm=tpm; root.tokens=tokens; root.today=today; root.lifetime=lifetime;
         root.sites.addAll(rows);

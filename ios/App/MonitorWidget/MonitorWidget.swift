@@ -161,16 +161,17 @@ private extension WidgetStats {
     }
 }
 
+private let compactUnits = ["", "K", "M", "B", "T", "P"]
+
 private func compact(_ value: Double?) -> String {
     guard let value else { return "—" }
-    let units = ["", "K", "M", "B", "T", "P"]
     var number = value
     var index = 0
-    while number >= 1000 && index + 1 < units.count {
+    while number >= 1000 && index + 1 < compactUnits.count {
         index += 1
         number /= 1000
     }
-    return number.formatted(.number.precision(.fractionLength(0...2))) + units[index]
+    return number.formatted(WidgetPresentation.fraction) + compactUnits[index]
 }
 
 private struct Crystal: View {
@@ -512,14 +513,12 @@ private struct MonitorView: View {
     }
 
     private func integer(_ value: Double?) -> String {
-        value.map { $0.formatted(.number.precision(.fractionLength(0))) } ?? "—"
+        value.map { $0.formatted(WidgetPresentation.whole) } ?? "—"
     }
 
     private func amount(_ value: Double?, precise: Bool = false) -> String {
         guard !hideAmounts else { return "••••" }
-        guard let value else { return "—" }
-        let digits = precise || value < 1_000 ? 2 : 0
-        return "$" + value.formatted(.number.precision(.fractionLength(digits)))
+        return WidgetPresentation.amount(value, precise: precise)
     }
 
     private func headline(_ stats: WidgetStats, size: CGFloat) -> some View {
@@ -566,7 +565,7 @@ private struct MonitorView: View {
     }
 
     private func service(_ stats: WidgetStats, size: CGFloat) -> some View {
-        let sla = stats.sla.map { $0.formatted(.number.precision(.fractionLength(0...2))) + "%" } ?? "—"
+        let sla = stats.sla.map { $0.formatted(WidgetPresentation.fraction) + "%" } ?? "—"
         let tone: Color = (stats.sla ?? 100) < 95 ? .orange : .primary
         return HStack(spacing: 4) {
             pair("SLA", sla, size: size, color: tone)
@@ -757,7 +756,7 @@ private struct MonitorView: View {
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             Divider()
                             VStack(alignment: .leading, spacing: gap) {
-                                pair("SLA", site.sla.map { $0.formatted(.number.precision(.fractionLength(0...2))) + "%" } ?? "—",
+                                pair("SLA", site.sla.map { $0.formatted(WidgetPresentation.fraction) + "%" } ?? "—",
                                      size: text, color: (site.sla ?? 100) < 95 ? .orange : .primary)
                                 pair("TTFT", WidgetPresentation.latency(site.ttft), size: text)
                             }.frame(maxWidth: .infinity, alignment: .leading)
@@ -1139,11 +1138,12 @@ private struct MonitorLiveActivity: Widget {
                         .font(.caption2).foregroundStyle(.orange)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 } else {
-                    Text(compact(state.users))
+                    let users = compact(state.users)
+                    Text(users)
                         .font(.caption.bold()).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .frame(maxWidth: 46)
-                        .accessibilityLabel("并发 \(compact(state.users))")
+                        .accessibilityLabel("并发 \(users)")
                 }
             } minimal: {
                 symbol(stale: stale, warning: warning)

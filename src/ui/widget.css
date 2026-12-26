@@ -1,6 +1,8 @@
 *{box-sizing:border-box}
 :root{font:12px/1.28 "Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;color:#162240;--accent:#2265ee;--muted:#58637a;--pad:14px;--value:19px;font-variant-numeric:tabular-nums}
 html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}
+:root{color-scheme:light}
+html[data-theme=dark]{color-scheme:dark}
 body{padding:3px 5px 7px}
 main{border-radius:21px;background:linear-gradient(118deg,#fbfcfff9,#eff3fcf2 54%,#fff8f1f2);box-shadow:inset 0 1px 0 #ffffffec,0 2px 6px #2232531c;display:flex;flex-direction:column;height:100%;overflow:hidden}
 header{padding:5px 8px 4px var(--pad);display:flex;align-items:center;gap:6px;-webkit-app-region:drag;height:35px;flex:none}
@@ -8,14 +10,22 @@ header{padding:5px 8px 4px var(--pad);display:flex;align-items:center;gap:6px;-w
 #name{max-width:47%;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #state{font-size:10.5px;color:#00815b;white-space:nowrap;flex:none}
 #state.warn{color:#ae5812}
-nav{display:flex;margin-left:auto;gap:1px;-webkit-app-region:no-drag}
+nav{display:flex;margin-left:auto;gap:3px;-webkit-app-region:no-drag}
 button{background:none;padding:0;border:none;color:inherit;font:inherit;cursor:pointer;-webkit-app-region:no-drag}
-button:focus-visible{outline:2px solid #2a71eb;outline-offset:-2px}
-nav button{height:25px;width:25px;display:grid;place-items:center;border-radius:8px;color:#495f80}
-nav button:hover{background:#dde7fb}
-nav #close:hover{color:#c63852;background:#ffe5ec}
+button:focus-visible{outline:2px solid light-dark(#2a71eb,#93d6ff);outline-offset:-2px}
+nav button{
+ height:25px;width:25px;display:grid;place-items:center;border-radius:6px;color:#263f60;
+ background:linear-gradient(155deg,#ffffffda 2%,#ffffff72 47%,#ffffffb8);border:1px solid #ffffffe6;
+ box-shadow:inset 0 1px 1px white,inset 0 -1px 1px #63779c17,0 2px 4px #1e426318,0 4px 9px #19305f0b
+}
+nav button:hover{color:light-dark(#145cdb,#93d6ff);filter:brightness(1.06);transform:translateY(-1px)}
+nav button:active{transform:scale(.97)}
+nav #close:hover{color:light-dark(#b82444,#ffbdc5);background:light-dark(#ffe5ec,#9e364d55)}
 nav svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-nav #pin[aria-pressed=true]{color:#2462e7;background:#dce8ff}
+nav #pin[aria-pressed=true]{
+ color:white;background:linear-gradient(158deg,#67adff -14%,#347eff 34%,#1159ea 71%,#3b80ff);
+ border-color:#ffffff77;box-shadow:inset 0 1px 1px #ffffff9c,inset 1px 0 2px #ffffff44,inset 0 -1px 2px #00193736,0 3px 7px light-dark(#185deb42,#09274c44)
+}
 #restore{display:flex;flex-direction:column;flex:1;min-height:0;padding:3px var(--pad) 10px;width:100%;text-align:left}
 .primary{display:grid;grid-template-columns:.91fr 1fr 1.18fr;gap:8px;width:100%;align-items:center}
 .cell{min-width:0;white-space:nowrap;position:relative}
@@ -74,9 +84,8 @@ body.glass{
 .glass #state.warn,.warn{color:#ab5508}
 .glass:not([data-mode="site"]) #state:before,.ok:before{content:'';width:6px;height:6px;border-radius:50%;background:#04b978}
 .glass #state.warn:before{background:#efa020}
-.glass nav{margin-right:-6px;gap:2px}
+.glass nav{margin-right:-6px}
 .glass nav button{width:26px;height:26px}
-.glass #pin[aria-pressed=true]{color:#2364ed;background:#d6e5ffbc}
 #deck{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
 #deck button{text-align:left;white-space:nowrap}
 #rows{min-height:0;flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#65779848 transparent;overscroll-behavior:contain}
@@ -225,6 +234,28 @@ body[data-mode="site"][data-code-cols] .bottom .errors b{
  min-width:0;justify-self:start;font-variant-numeric:tabular-nums
 }
 
+
+/* Keep the data buttons flat and the graph colors supplied by each site. */
+html[data-theme=dark] body{--line:#c2e7ff23;--muted:#c0cfe4;--ink:#f1f7ff;color:var(--ink)}
+html[data-theme=dark] body:not([data-mode=capsule]) main{
+ background:linear-gradient(130deg,#46546af7,#23344bf7 55%,#31465df7);
+ box-shadow:inset 0 1px 1px #f6fbff45,inset 0 0 0 1px #d3e5ff38,0 2px 6px #060f2940
+}
+html[data-theme=dark] nav button,[data-mode=capsule] #close{
+ background:linear-gradient(163deg,#dfedff33,#d1ebff12 68%,#a8ceff2b);color:#eff6ff;border-color:#d3e5ff38;
+ box-shadow:inset 0 1px 1px #f6fbff45,inset 0 -2px 3px #b1d4ff1c,0 2px 7px #060f291f
+}
+html[data-theme=dark] nav #pin[aria-pressed=true]{color:#132c47;background:linear-gradient(155deg,#f9ffff,#b7ddff 62%,#93c6ff)}
+html[data-theme=dark] :is(#state,.ok){color:#80efce}
+html[data-theme=dark] :is(#state.warn,.warn){color:#ffd498}
+html[data-theme=dark] :is(#need,.glass em,[data-mode=compact] #overall){color:var(--muted)}
+html[data-theme=dark] :is(.foot strong,.glass .pair b,.errors,[data-mode=horizontal] .bottom b){color:var(--ink)}
+html[data-theme=dark] :is(#available.bad,.glass .bad){color:#ffbdc5}
+html[data-theme=dark] #deck .row:hover{background:#ffffff0a}
+html[data-theme=dark] #rows{scrollbar-color:#a4bad675 transparent}
+html[data-theme=dark] :is(.errors i,.err)[data-alarm]{background:#7eb2fa29;color:#c1e3ff}
+html[data-theme=dark] :is(.errors i,.err)[data-alarm=true]{background:#d453663b;color:#ffbdc5}
+html[data-theme=dark] :is(.errors i,.err)[data-alarm=true]+:is(b,strong){color:#ffbdc5}
 
 /* macOS top capsule: every visible point except close opens the dashboard. */
 body[data-mode="capsule"]{padding:2px 4px 6px}

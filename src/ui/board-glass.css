@@ -1,0 +1,278 @@
+/* Dashboard controls. Inset rims do not participate in layout: the renderer
+   measures actual card, chart and feed heights. Do not blur live list items. */
+#app {
+  --ctl-face:linear-gradient(155deg,#ffffffda 2%,#ffffff72 47%,#ffffffb8);
+  --ctl-ink:#263f60;
+  --ctl-edge:#ffffffe6;
+  --ctl-rim:inset 0 0 0 1px var(--ctl-edge),inset 0 1px 1px white,
+    inset 0 -1px 1px #63779c17,0 2px 4px #1e426318,0 5px 12px #19305f0b;
+  --ctl-soft:inset 0 0 0 1px #8298bb29,inset 0 1px 1px #fff,0 1px 3px #1b3a6810;
+  --ctl-track:linear-gradient(145deg,#98abc92c,#e8f0fb80);
+  --ctl-active:linear-gradient(155deg,#f9fdff,#dcecff 65%,#eaf3ff);
+  --ctl-accent:#1156bd;
+  --ctl-highlight:#3d88e633;
+  --ctl-primary:linear-gradient(158deg,#67adff -14%,#347eff 34%,#1159ea 71%,#3b80ff);
+  --ctl-primary-ink:#fff;
+  --ctl-primary-rim:inset 0 1px 1px #ffffff9c,inset 1px 0 2px #ffffff44,
+    inset 0 -1px 2px #00193736,0 3px 7px #185deb38,0 1px 2px #11234514;
+  --ctl-warning:#935115;
+  --ctl-warm:linear-gradient(155deg,#fff9ed,#ffe5c2);
+  --ctl-error:#b71f41;
+  --ctl-hot:linear-gradient(145deg,#fff5f7,#ffdfe6);
+  --ctl-code:linear-gradient(160deg,#f7faff,#e4edf7);
+  --ctl-code-ink:#445c79;
+}
+html[data-theme=dark] #app {
+  --ctl-face:linear-gradient(163deg,#dfedff33,#d1ebff12 68%,#a8ceff2b);
+  --ctl-ink:#eff6ff;
+  --ctl-edge:#d3e5ff38;
+  --ctl-rim:inset 0 0 0 1px var(--ctl-edge),inset 0 1px 1px #f6fbff45,
+    inset 0 -2px 3px #b1d4ff1c,0 2px 7px #060f291f;
+  --ctl-soft:inset 0 0 0 1px #c7e0ff28,inset 0 1px 1px #f6fbff30,0 1px 3px #060f291c;
+  --ctl-track:linear-gradient(150deg,#14284055,#adcfff15);
+  --ctl-active:linear-gradient(155deg,#a9d3ff52,#90caff31);
+  --ctl-accent:#d1f0ff;
+  --ctl-highlight:#99d3ff66;
+  --ctl-primary:linear-gradient(155deg,#f9ffff,#b7ddff 62%,#93c6ff);
+  --ctl-primary-ink:#132c47;
+  --ctl-primary-rim:inset 0 1px 1px #ffffffab,inset 0 -1px 2px #15509e6b,0 3px 7px #071b3455;
+  --ctl-warning:#ffdaa0;
+  --ctl-warm:linear-gradient(150deg,#ffc98038,#f29d341c);
+  --ctl-error:#ffbdc5;
+  --ctl-hot:linear-gradient(150deg,#fa95a83d,#ff566a26);
+  --ctl-code:linear-gradient(135deg,#bedbff26,#91b7e31a);
+  --ctl-code-ink:#d5e5fb;
+}
+
+/* Action state is painted, never inserted into text or icon slots. */
+#app :is(#tools button,#usage,#strip button,#feedInfo,.filters button,#logNote,
+         footer button,.empty button,.pg-fold,.pg-more,.pr-more,.st-more,
+         .event .copy,.lead button,.bd-today,[data-act=related],[data-act=sort-column]) {
+  background:var(--face,var(--ctl-face)) !important;
+  color:var(--ink,var(--ctl-ink)) !important;
+  border-color:transparent;
+  border-radius:var(--curve,9px);
+  box-shadow:var(--rim,var(--ctl-rim)) !important;
+}
+#app :is(#tools button,#manage,#billStamp,#refresh,.empty button) {
+  --curve:11px;
+  white-space:nowrap;
+}
+#app #tools button { --curve:50% }
+#app #tools { gap:clamp(2px,calc(5vw - 20px),4px) }
+#app #tools .sep { margin-inline:1px }
+#app #strip button#manage.gctl { padding-inline:var(--strip-pad,7px) }
+#app #strip #views { --rim:var(--ctl-soft) }
+#app #strip #views:not(.selected) { padding-inline:var(--strip-pad,6px) }
+#app #strip #ranges {
+  background:var(--ctl-track);
+  border-color:transparent;
+  box-shadow:inset 0 1px 2px #1d355523,inset 0 -1px 1px #ffffff4a;
+  border-radius:11px;
+}
+#app :is(#ranges button,.filters button,.event .copy,.pg-more,.pr-more,.st-more,
+         .bd-today,.lead button,[data-act=sort-column]) {
+  --curve:8px;
+  --rim:var(--ctl-soft);
+}
+#app #alerts .filters #logSite { border-color:transparent; --rim:var(--ctl-rim) }
+#app :is(#tools .on,#usage[aria-expanded=true],#views.selected,.filters button.on,
+         .pg-fold[aria-expanded=true],[data-order=asc],[data-order=desc],
+         th:is([aria-sort=ascending],[aria-sort=descending]) button) {
+  --face:var(--ctl-active);
+  --ink:var(--ctl-accent);
+  --rim:inset 0 0 0 1px var(--ctl-highlight),var(--ctl-rim);
+}
+#app :is(#ranges button[aria-pressed=true],.empty .primary) {
+  --face:var(--ctl-primary);
+  --ink:var(--ctl-primary-ink);
+  --rim:var(--ctl-primary-rim);
+}
+#app :is(#feedInfo.attention,#logNote,#billStamp.wait,.pg-fold.pg-offline,.signal.wait) {
+  --face:var(--ctl-warm);
+  --ink:var(--ctl-warning);
+}
+#app .lead .signal:not(.wait,.bad) { --ink:var(--hi) }
+#app .pg-fold:not(.pg-offline) { --ink:var(--ctl-accent) }
+#app :is(.pr-more-dot,.st-more i) { background:currentColor }
+#app #cards button[data-act=related] {
+  --curve:6px;
+  --rim:var(--ctl-soft);
+  --face:var(--ctl-code);
+  --ink:var(--ctl-code-ink);
+}
+#app #cards button[data-act=related] :is(span,b,strong) { color:inherit }
+#app #cards button[data-act=related][data-alarm=true],
+#app :is(#tools [data-act=close]:hover,.signal.bad,.event .copy-error) {
+  --ink:var(--ctl-error);
+  --face:var(--ctl-hot);
+}
+#app .event .copy.copied { --ink:var(--hi); --face:#2ace9b22 }
+#app #foldFeed { color:var(--ctl-ink) }
+#app #billStamp svg.glyph { width:14px; height:14px }
+
+/* Station titles and account text are data first. Keep the text rails and
+   the full hit area of the folded feed; only lift their surface on hover. */
+#app :is(.pg-name,.pr-name,.st-row .st-name,.bd-station,.account-detail,#feedToggle):is(:hover,:focus-visible) {
+  background:var(--ctl-face);
+  box-shadow:var(--ctl-soft);
+}
+#app button:focus-visible { outline:2px solid var(--blue); outline-offset:1px }
+@media (hover:hover) {
+  #app button:enabled:hover { filter:brightness(1.04) saturate(1.14) }
+  #app :is(.gctl,.filters button,.pg-fold,[data-act=related],#ranges button):enabled:hover {
+    --rim:inset 0 0 0 1px var(--ctl-highlight),var(--ctl-rim);
+  }
+}
+#app button:enabled:active { filter:brightness(.94) }
+@media (prefers-reduced-motion:no-preference) {
+  #app .gctl { transition:filter .13s ease,transform .13s ease,box-shadow .13s ease }
+  #app .gctl:enabled:active { transform:scale(.97) }
+}
+@media (max-width:440px) {
+  #app #tools { gap:3px }
+  #app #strip { --strip-pad:4px }
+  #app #billStamp svg.glyph { display:none }
+  #app .emptyActions { flex-wrap:wrap; justify-content:center }
+}
+@media (max-width:375px) {
+  #app #tools { gap:2px }
+  #app #tools .sep { margin:0 }
+  #app #strip { --strip-pad:2px }
+}
+@media (max-width:340px) {
+  #app #tools { gap:1px }
+  #app #strip:has(.badge) #period { min-width:0; padding-inline:2px }
+  #app #strip:has(.badge) #views.selected { max-width:71px; overflow:hidden; text-overflow:ellipsis }
+}
+
+/* Let the explicit theme win over the legacy OS-only overview rules.
+   Keep the original artwork, safe-area geometry and wave masks. */
+@media (prefers-color-scheme:dark) and (forced-colors:none) {
+  html[data-theme=light] #app #summary {
+    --overview-ink:#101927;
+    --overview-label:#233045;
+    --overview-sub:#374967;
+    --overview-alert:#b1183a;
+    --overview-line:#89aabe54;
+    --overview-art:url("summary-ice.svg");
+    --overview-glass:radial-gradient(ellipse at 84% 43%,#c2d9ffad,transparent 53%),
+      radial-gradient(ellipse at 31% 82%,#bbf4ef98,transparent 45%),
+      linear-gradient(117deg,#ffffffcf 3%,#e7f3ffbc 51%,#e7deffcc 78%,#f6fbffbd);
+  }
+  html[data-theme=light] body.desktop #app #summary {
+    --mist-ink:inherit; --mist-muted:inherit; --mist-hairline:inherit;
+    background:var(--overview-glass);
+    box-shadow:var(--mist-light);
+  }
+  html[data-theme=light] body.desktop #app #primaryStats::before {
+    background-image:url("summary-ice.svg");
+    background-position:center;
+    mask-image:linear-gradient(#0009,#0005 58%,#000 84%,transparent);
+  }
+  html[data-theme=light] body.desktop #app #primaryStats>div>span { color:#233045 }
+  html[data-theme=light] body.desktop #app #supply .deficit { color:#c42a47 }
+  html[data-theme=light] body.desktop #app #summary #billing { border-color:#89aabe21 }
+  html[data-theme=light] body:not(.desktop):not(.web) #app #summary::before {
+    box-shadow:inset 0 0 0 1px #ffffff80,inset 0 1px 0 #ffffff47,0 2px 5px #37557713;
+  }
+}
+
+/* Smoke glass. Keep station colors local to their existing markers and
+   plots; change only their backing plates and the surrounding readouts. */
+html[data-theme=dark] body #app {
+  color-scheme:dark;
+  --mist-ink:#f1f7ff;
+  --mist-muted:#c0cfe4;
+  --mist-hairline:#c2e7ff28;
+  --mist-light:inset 0 0 0 1px #d3e5ff29,inset 0 1px 1px #f6fbff30,0 2px 5px #08182e24;
+  --panel-glass:linear-gradient(150deg,#f0f9ff16,#d4eaff08),#26395269;
+  --blue:#93d6ff;
+  --gray:var(--mist-muted);
+  --hi:#8af4cd;
+  --red:var(--ctl-error);
+  --line:var(--mist-hairline);
+  color:var(--mist-ink);
+  background:radial-gradient(ellipse at 0 0,#90a4c453,transparent 51%),
+    radial-gradient(ellipse at 95% 52%,#5178a03d,transparent 55%),
+    linear-gradient(135deg,#27344be8,#12253aed 59%,#1d304bea);
+}
+html[data-theme=dark] body:not(.desktop) { background:#13253b }
+html[data-theme=dark] #app>header,
+html[data-theme=dark] #app #title { background:transparent; color:var(--mist-ink); box-shadow:none }
+html[data-theme=dark] #app #title .brandmark { filter:none }
+html[data-theme=dark] #app #title #online { color:var(--mist-ink) }
+html[data-theme=dark] #app #tools .sep { background:var(--mist-hairline) }
+html[data-theme=dark] #app #summary {
+  --overview-ink:var(--mist-ink);
+  --overview-label:#dceaff;
+  --overview-sub:var(--mist-muted);
+  --overview-alert:var(--red);
+  --overview-line:var(--mist-hairline);
+  --overview-art:url("summary-emerald.svg");
+  --overview-glass:radial-gradient(ellipse at 90% 60%,#1c717b80,transparent 56%),
+    linear-gradient(125deg,#152438c9,#183752b5);
+  --mist-ink:inherit; --mist-muted:inherit; --mist-hairline:inherit;
+}
+@media (forced-colors:none) {
+  html[data-theme=dark] body.desktop #app #summary {
+    background:var(--overview-glass);
+    box-shadow:var(--mist-light);
+  }
+  html[data-theme=dark] body.desktop #app #primaryStats::before { background-image:var(--overview-art) }
+  html[data-theme=dark] body:not(.desktop):not(.web) #app #summary::before { box-shadow:var(--mist-light) }
+}
+html[data-theme=dark] #app #primaryStats>div>span { color:var(--overview-label) }
+html[data-theme=dark] #app #summary #billing { border-color:var(--mist-hairline) }
+html[data-theme=dark] #app #supply .deficit { color:var(--red) }
+html[data-theme=dark] #app #strip { color:var(--mist-ink) }
+html[data-theme=dark] #app #demo .badge { color:var(--ctl-warning); background:var(--ctl-warm) }
+html[data-theme=dark] #app #cards :is(article.glass,article.pr-card,.empty),
+html[data-theme=dark] #app #cards.board-pools article.pool-card,
+html[data-theme=dark] #app #cards:is(.board-stations,.board-table-mode),
+html[data-theme=dark] body #app #alerts.glass {
+  --pr-ink:var(--mist-ink); --pr-muted:var(--mist-muted);
+  --st-line:var(--mist-hairline); --st-ink:var(--mist-ink); --st-muted:var(--mist-muted);
+  background:var(--panel-glass);
+  color:var(--mist-ink);
+  box-shadow:var(--mist-light);
+  border-color:var(--mist-hairline);
+}
+html[data-theme=dark] #app #cards :is(.empty .symbol,.pg-role,.pr-card[data-compact=true] .pr-name) {
+  color:#c6e6ff; background:#7eb2fa26;
+}
+html[data-theme=dark] #app #cards .pg-role[data-shared=true] { color:#e0ccff; background:#b188fe29 }
+html[data-theme=dark] #app #cards :is(.pg-name,.pg-field b,.st-usage,.bd-content .bd-today) { color:var(--mist-ink) }
+html[data-theme=dark] #app #cards :is(.pg-field,.pg-kpis em,.pr-unit,.pr-min,.pr-slash,.bd-divider,
+    .bd-content em,.board-sheet em,.metric>span,.metric em,.plot .pending) { color:var(--mist-muted) }
+html[data-theme=dark] #app #cards :is(.pg-state,.pr-state,.st-state,.bd-wait) { color:var(--ctl-warning) }
+html[data-theme=dark] #app #cards :is(.pg-kpis .pg-low,[data-tone=low] .pr-state,
+    .pr-available[data-low=true] .pr-value,[data-tone=low] .st-state,.st-alert) { color:var(--red) }
+html[data-theme=dark] #app #cards :is(.pg-money,.pr-usage,.costline,.board-sheet td,.board-sheet th,
+    .st-usage>span,.cardstats .mini),html[data-theme=dark] #app .pg-money::before { border-color:var(--mist-hairline) }
+html[data-theme=dark] #app #cards .pr-card[data-compact=true] .pr-usage { background:#bdd4ff0f }
+html[data-theme=dark] #app #cards :is(.pg-field b,[data-sla])[data-sla=warning] {
+  background:#715130; color:#ffe1a6; box-shadow:0 0 0 2px #715130;
+}
+html[data-theme=dark] #app #cards :is(.pg-field b,[data-sla])[data-sla=critical] {
+  background:#71384a; color:#ffdae0; box-shadow:0 0 0 2px #71384a;
+}
+html[data-theme=dark] #app #cards .st-gauge { background:#d5eaff28 }
+html[data-theme=dark] #app #cards .board-sheet tbody tr:hover { background:#bddef913 }
+html[data-theme=dark] #app #cards .board-sheet tbody th:first-child { background:#2b405b }
+html[data-theme=dark] #app #cards :is(.st-head,.board-sheet thead th) {
+  color:var(--mist-muted); background:#314762;
+}
+html[data-theme=dark] #app #cards .st-head { box-shadow:0 -10px 0 #314762 }
+
+html[data-theme=dark] #app #alerts :is(#events,.event,.event time) { border-color:var(--mist-hairline) }
+html[data-theme=dark] #app #alerts :is(.event,.event time,.source,.log-main small,.account-detail,#feedCounts span) { color:var(--mist-muted) }
+html[data-theme=dark] #app #alerts :is(.log-main b,#feedCounts b) { color:var(--mist-ink) }
+html[data-theme=dark] #app #alerts .event:hover { background:#c3e3ff0d }
+html[data-theme=dark] #app #alerts .account-detail:hover { color:var(--blue) }
+html[data-theme=dark] #app #alerts .event .tag { background:var(--ctl-code); color:var(--ctl-code-ink) }
+html[data-theme=dark] #app #alerts .event .tag:is([data-alarm=true],.clocal) { background:var(--ctl-hot); color:var(--red) }
+html[data-theme=dark] #app #alerts #feedCounts span.trigger { color:var(--red) }
+html[data-theme=dark] #app #feedGrip::before { background:#adc7e39e }
+html[data-theme=dark] #app #feedGrip:is(:hover,:focus-visible)::before { background:var(--blue) }
+html[data-theme=dark] body #app footer.glass { background:transparent; color:var(--mist-muted); box-shadow:none }

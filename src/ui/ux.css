@@ -58,6 +58,11 @@ body:not(.desktop) #modal .mw-control>details{color:#40516a}
 @media(max-width:420px){
  body:not(.desktop) #modal .ux-editor .pair{min-width:0}
  body:not(.desktop) #modal .ux-editor .pair>*{min-width:0}
- body:not(.desktop) #modal .ux-editor .palette{flex-wrap:wrap}
  body:not(.desktop) #modal .ux-pair b{overflow-wrap:anywhere}
 }
+
+/* Timing only changes visual emphasis; retain number widths and all alarms. */
+#cards [data-late]:not([data-alarm=true]):not([data-sla=critical]):not([data-sla=warning]),
+#modal .ux-readings b[data-late] {opacity:.69;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:currentColor}
+#cards [data-late]:has(.pg-low,.bd-shortage,[data-sla=critical],[data-sla=warning]) {opacity:1}
+@media(forced-colors:active){#cards [data-late],#modal .ux-readings b[data-late]{opacity:1!important}}

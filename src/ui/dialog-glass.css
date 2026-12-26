@@ -1,0 +1,243 @@
+/* Keep the sheet and its top-layer menus independent of dashboard colors. */
+#modal,.glass-select-menu{
+ --dg-ink:#172a42;--gray:#4d6380;--blue:#1559bd;--red:#ae3046;--hi:#007451;
+ --line:#61789c32;--dg-edge:#ffffffe6;--dg-ring:#3178e4;--dg-mark:#2169dc;
+ --dg-sheet:linear-gradient(130deg,#fff9,transparent 52%,#bfceff3d),#e4effcde;
+ --dg-pane:linear-gradient(128deg,#ffffffb0,#f5f9ff73);
+ --dg-btn:linear-gradient(155deg,#ffffffda 2%,#ffffff72 47%,#ffffffb8);
+ --dg-label:#263f60;--dg-field:#ffffff75;--dg-menu:#f4f8fffa;
+ --dg-shadow:inset 0 1px 1px white,inset 0 -1px 1px #63779c17,0 2px 4px #1e426318,0 5px 12px #19305f0b;
+ --dg-primary:linear-gradient(158deg,#67adff -14%,#3075f6 32%,#1159e4 72%,#3b80ff);
+ --dg-on-primary:white;--dg-glow:#185deb42;
+ --dg-danger:linear-gradient(135deg,#fff8faeb,#ffdee38f);--dg-rose:#e799a75e;
+ --dg-track:#7e96b324;--dg-hover:#618fda1a;--dg-tab:#ffffffc9;
+ --dg-picked:#dbeaffbd;--dg-outline:#578ce4ad;--dg-off:#acbad1;
+}
+:root[data-theme=dark] :is(#modal,.glass-select-menu){
+ color-scheme:dark;
+ --dg-ink:#f1f7ff;--gray:#c7d7eb;--blue:#b8e5ff;--red:#ffc3cd;--hi:#8cf1cb;
+ --line:#c2e7ff33;--dg-edge:#d3e5ff38;--dg-ring:#95d4ff;--dg-mark:#87ceff;
+ --dg-sheet:linear-gradient(130deg,#ffffff31,transparent 50%,#88bdff12),#1a2c43d9;
+ --dg-pane:linear-gradient(150deg,#f0f9ff16,#d4eaff08);
+ --dg-btn:linear-gradient(163deg,#dfedff33,#d1ebff12 68%,#a8ceff2b);
+ --dg-label:#eff6ff;--dg-field:#0b1c354d;--dg-menu:#20344dfc;
+ --dg-shadow:inset 0 1px 1px #f6fbff45,inset 0 -2px 3px #b1d4ff1c,0 2px 7px #060f291f;
+ --dg-primary:linear-gradient(155deg,#f9ffff,#b7ddff 62%,#93c6ff);
+ --dg-on-primary:#132c47;--dg-glow:#071a3999;
+ --dg-danger:linear-gradient(135deg,#ad4f6638,#67203638);--dg-rose:#ffbcca59;
+ --dg-track:#bddcff14;--dg-hover:#abdbff1a;--dg-tab:linear-gradient(155deg,#a9d3ff44,#b0dfff24);
+ --dg-picked:#5eafff2e;--dg-outline:#afdaffad;--dg-off:#6d819d;
+}
+dialog#modal,dialog#modal:has(.mg){
+ border:1px solid var(--dg-edge);border-radius:24px;color:var(--dg-ink);
+ background:var(--dg-sheet);backdrop-filter:blur(26px) saturate(130%);
+ box-shadow:inset 0 1px 1px #ffffff54,inset 0 -1px 1px #ffffff25,0 18px 42px -16px #192e5b70;
+ scrollbar-color:#92a8c88c transparent;overscroll-behavior:contain;
+}
+#modal::backdrop{background:#172f573f}
+:root[data-theme=dark] #modal::backdrop{background:#050d2080}
+dialog#modal:has(#widgetPanel){width:min(414px,calc(100vw - 22px))}
+#modal .section-head{gap:10px;height:auto;min-height:34px;margin-bottom:14px}
+#modal :is(.panel,.inputs,.listbox,.ep-example>div,#axList,#wpChoices,.mg-preview,.ux-amounts,.mw-pane,.ax-totals>div){
+ background:var(--dg-pane);border:1px solid var(--dg-edge);border-radius:17px;
+ box-shadow:inset 0 1px 1px #ffffff20,0 3px 12px #31578708;
+}
+#modal :is(.inputs,.panel,.mw-pane,.auth-fields,#authPanel){grid-template-columns:minmax(0,1fr)}
+#modal :is(.actions,.row,.wp-actions,.mw-buttons,.mg-title){flex-wrap:wrap;gap:6px}
+#modal .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#modal :is(.ux-caption,.ux-option small,.mg-preview,.mg-toggle,.trend-caption,label,.ax h3,
+ .ax-event small,.ax-totals>div,.ax-line>span:last-child,.ep-example,.ep-row,.bp-estimate,
+ .ux-detail small,.ux-pair span,.ux-receipt small,.ux-readings small,.wp-label,.wp-value,#wpHint,
+ #wpMore,#bpTitle,.mw-pane p,.mw-state,.mw-control>details){color:var(--gray)}
+#modal :is(.mg-preview strong,.ux-readings b,.ux-pair b,.trend-value,.ax-totals b,
+ .bp-estimate b,.bp-estimate>div:last-child,.mw-control,.ux-option){color:var(--dg-ink)}
+#modal :is(.mg-preview small,.wp-live,.mw-state.mw-on,.badge,#updateResult.good){color:var(--hi)}
+#modal :is(.ux-option[data-act=quit],.bp-status,#epStatus){color:var(--red)}
+#modal :is(.ux-readings,.ux-miniatures,.ax-sample){background:var(--dg-track);color:var(--gray)}
+#modal .ux-miniatures>div{background:var(--dg-pane);color:var(--dg-ink)}
+#modal .badge{background:#0cb98516;border-radius:20px;padding:5px 8px}
+#modal :is(.ux-option,.ux-caption,.ux-times .row,.ux-pair span,.ax-row,.ax-line,.bp-estimate){border-color:var(--line)}
+#modal [hidden]{display:none!important}
+
+/* Solid hit areas; shadows and highlights never intercept pointer input. */
+#modal :is(button.gctl,.ico,.mg-chip,.ep-grid button,.bp-factors button,.demo-size button,.ax-chips button),
+#modal #wpToggle,#modal #wpMore,#modal .ux-settings .ux-option>i{
+ color:var(--dg-label);border:1px solid var(--dg-edge);border-radius:11px;
+ background:var(--dg-btn);box-shadow:var(--dg-shadow);
+}
+#modal :is(button.gctl,.ico,.ax-chips button),#modal #wpMore{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ font-weight:600;min-height:32px;line-height:1.25;padding:5px 10px;
+ max-width:100%;overflow-wrap:anywhere;
+}
+#modal .section-head button.ico{width:34px;height:34px;flex:none;padding:0;border-radius:50%}
+#modal :is(.actions,.wp-actions,.ux-controls) button.gctl,#modal .gctl.big{
+ min-height:40px;padding:7px 12px;font-weight:620;
+}
+#modal .wp-actions{justify-content:flex-end}
+#modal .wp-actions button.gctl{min-height:38px}
+#modal button.gctl.main,#modal .bp button.gctl.main:hover:not(:disabled){
+ color:var(--dg-on-primary);background:var(--dg-primary);border-radius:999px;border-color:#ffffff70;
+ box-shadow:inset 0 1px 1px #ffffff9c,inset 1px 0 2px #ffffff44,inset 0 -1px 2px #00193736,0 4px 9px var(--dg-glow);
+}
+#modal :is(.gctl.hazard,.gctl.danger){
+ color:var(--red);background:var(--dg-danger);border-color:var(--dg-rose);
+}
+#modal .gctl.copied{color:var(--hi);background:#16c79520;opacity:1}
+#modal :is(button,input):disabled:not(.copied){opacity:.55;cursor:default}
+#modal :is(button,input,summary):focus-visible{outline:2px solid var(--dg-ring);outline-offset:2px}
+#modal :is(#wpChoices,#axList,#bpList) button:focus-visible{outline-offset:-2px}
+#modal :is(.option,.mg-row,.ax-event,.ax-line){overflow-wrap:anywhere;min-width:0}
+#modal :is(.option,.mg-row,.ax-event,.ax-line) svg{flex:none}
+#modal .ux-option>i{flex:none}
+#modal .ux-option i svg,#modal .option:not(.ux-option) svg{color:var(--dg-label)}
+#modal :is(.ux-option>svg,.mg-rule>svg,.glass-select>svg,#wpToggle svg){color:var(--gray);stroke:currentColor}
+#modal :is(.ux-switch,.switch,.mg-toggle i){box-shadow:inset 0 1px 3px #34527544,0 1px 1px #fff4;flex:none}
+#modal :is([aria-checked=false] .ux-switch,.switch:not(.active),.mg-toggle[aria-checked=false] i){background:var(--dg-off)}
+
+/* Segmented controls, multi-select chips and the numbered code grid. */
+#modal :is(.auth-tabs,.mg-tabs,.ep-tabs,.notice-options,.wp-tabs,.view-tabs,.mw-interval){
+ padding:4px;gap:4px;border-radius:15px;background:var(--dg-track);
+ box-shadow:inset 0 1px 2px #3d557e1a,inset 0 -1px 1px #ffffff38;
+}
+#modal :is(.auth-tabs,.mg-tabs,.ep-tabs,.notice-options,.wp-tabs,.view-tabs,.mw-interval) button{
+ display:flex;align-items:center;justify-content:center;min-width:0;height:auto;min-height:33px;
+ gap:5px;padding:4px 2px;color:var(--gray);border:1px solid transparent;border-radius:11px;background:none;
+}
+#modal :is(.auth-tabs,.mg-tabs,.ep-tabs,.notice-options,.wp-tabs,.view-tabs,.mw-interval) button[aria-pressed=true]{
+ background:var(--dg-tab);color:var(--blue);border-color:var(--dg-edge);box-shadow:var(--dg-shadow);font-weight:650;
+}
+#modal .view-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+#modal .view-tabs button{flex-direction:column;min-height:55px}
+#modal .wp-tabs button[data-layout=site]{flex-grow:1.4}
+#modal .mg{--muted:var(--gray);--divider:var(--line)}
+#modal .mg-title{margin:12px 2px 7px}
+#modal .mg-icon{border:1px solid var(--dg-edge);box-shadow:var(--dg-shadow)}
+#modal .mg-chip{min-width:46px}
+#modal .mg-feedback{background:var(--dg-menu)}
+#modal [data-mg=preset]{margin-top:10px}
+#modal .mg-label{gap:4px}
+#modal .mg-label b{flex:0 1 auto}
+#modal .mg-label .mg-tag{flex:none}
+#modal :is(.mg-edit,.mg-listen,.ax-copy,.ep-link,.ax-chips button),#modal #errPrefs .ep-link{padding-inline:8px;gap:4px}
+#modal .ep-grid span{white-space:normal}
+#modal .ep-grid i{color:var(--blue)}
+#modal .ep-row{gap:6px;margin:6px 0}
+#modal .ep-limits label{background:var(--dg-pane);border-color:var(--dg-edge)}
+#modal .ep-limits+button{margin-top:8px}
+#modal :is(.mg-chip,.ep-grid button,.ax-chips button,.bp-factors button,.demo-size button,.option)[aria-pressed=true],
+#modal #bpList [aria-selected=true],.glass-select-menu [role=option][aria-selected=true]{
+ background:var(--dg-picked);border-color:var(--dg-outline);color:var(--blue);font-weight:650;
+}
+#modal .option[aria-pressed=true]::after,.glass-select-menu [aria-selected=true]::after{
+ content:"";flex:none;width:7px;height:7px;border:0;transform:none;
+ background:var(--dg-mark);border-radius:50%;margin-left:auto;
+}
+#modal .remember-choice input,#modal .mg-check,#modal .wp-tick{
+ appearance:none;display:grid;place-items:center;width:18px;height:18px;padding:0;
+ border:1px solid var(--dg-off);border-radius:6px;background:var(--dg-field);cursor:pointer;
+}
+#modal .mg-option[data-role] .mg-check{border-radius:50%}
+#modal .remember-choice input:checked,#modal [aria-checked=true] .wp-tick,
+#modal :is([aria-checked=true],[aria-pressed=true]) .mg-check{
+ background:var(--dg-mark);border-color:var(--dg-mark);box-shadow:inset 0 1px 2px #ffffff66,0 2px 4px #2672fe24;
+}
+#modal .remember-choice input:checked::before,#modal [aria-checked=true] .wp-tick::before,
+#modal :is([aria-checked=true],[aria-pressed=true]) .mg-check::before{
+ content:"";width:7px;height:7px;border-radius:50%;background:var(--dg-on-primary);
+}
+#modal :is(.mg-check,.wp-tick) svg,#modal .palette .swatch[aria-pressed=true]::after,
+#modal #errPrefs:not(:has([data-tab=pair][aria-pressed=true])) .ep-grid i{display:none}
+#modal .bp-check{font-size:0;width:7px}
+#modal [aria-selected=true] .bp-check{height:7px;border-radius:50%;background:var(--dg-mark)}
+
+/* Form fields and the independent dropdown layer. */
+#modal :is(input:not([type=checkbox]),.glass-select,.bp-trigger,.palette){
+ background:var(--dg-field);color:var(--dg-ink);border:1px solid var(--line);
+ border-radius:11px;box-shadow:inset 0 1px 2px #15325112,0 1px 1px #ffffff35;
+}
+#modal :is(input:focus,.glass-select[aria-expanded=true],.bp-trigger[aria-expanded=true],#wpToggle[aria-expanded=true]){
+ border-color:var(--dg-ring);
+}
+#modal input::placeholder{color:var(--gray);opacity:.88}
+#modal .bp-trigger i{border-color:var(--gray)}
+#modal .bp-drop,.glass-select-menu[role=listbox]{
+ color:var(--dg-ink);background:var(--dg-menu);box-shadow:inset 0 0 0 1px var(--dg-edge),0 8px 22px #14264633;
+}
+.glass-select-menu [role=option].highlighted{background:var(--dg-hover);outline:1px solid var(--dg-ring);outline-offset:-1px}
+#modal #wpChoices button{padding-inline:7px}
+#modal :is(.wp-label,.wp-tabs,#wpChoices button){min-width:0}
+#modal .wp-label #wpMore{padding:3px 8px;min-height:28px}
+
+:root[data-theme=dark] #modal .mg-icon{background:#ffffff18}
+:root[data-theme=dark] #modal .mg-icon svg{filter:brightness(1.55) saturate(.8)}
+:root[data-theme=dark] #modal .mg-icon::after{border-color:#41556e}
+:root[data-theme=dark] #modal :is(.mg-tag,.bp-rate,.ep-example span,.ax-badge){background:#85bbff26;color:#d2eaff}
+:root[data-theme=dark] #modal .mg-tag.bill{background:#35ca9c26;color:var(--hi)}
+:root[data-theme=dark] #modal :is(.mg-tag.stopped,.ax-badge[data-code="429"]){background:#ffb34a21;color:#ffd79f}
+:root[data-theme=dark] #modal :is(.mg-tag.rate,.ax-badge[data-code="529"]){background:#b1a1ff26;color:#e0d6ff}
+:root[data-theme=dark] #modal .ep-example span[data-hot=true]{background:#db48632a;color:var(--red)}
+:root[data-theme=dark] #modal .ux-miniatures svg{color:var(--blue)}
+@media(hover:hover){
+ #modal :is(.option,.mg-option,.mg-rule,.ax-event,.ax-line,.swatch):enabled:hover,
+ #modal :is(#wpChoices,#bpList) button:not([aria-selected=true]):hover,
+ .glass-select-menu [role=option]:not([aria-selected=true]):hover{background:var(--dg-hover)}
+ #modal :is(.gctl,.mg-chip,.ep-grid button,.glass-select,.bp-trigger):enabled:hover{border-color:var(--dg-outline)}
+}
+@media(prefers-reduced-motion:no-preference){
+ #modal button.gctl{transition:transform .14s ease,border-color .14s ease}
+ #modal button.gctl:enabled:active{transform:scale(.97)}
+}
+@media(max-width:420px){
+ #modal .mg-label{flex-wrap:wrap;gap:3px}
+ #modal .mg-label b{flex-basis:100%}
+ #modal .mg-row{gap:5px}
+ #modal .mg :is(.mg-edit,.mg-listen,.mg-move){padding-inline:6px}
+ #modal :is(.actions,.wp-actions,.ux-controls) button.gctl{padding-inline:8px;gap:4px}
+ #modal .pair{gap:8px}
+ #modal .ep-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #modal .ep-tabs button,#modal .wp-tabs button{gap:3px;flex-direction:column}
+}
+@media(max-width:370px){
+ dialog#modal,dialog#modal:has(.mg),dialog#modal:has(#widgetPanel){padding:11px}
+ #modal :is(.inputs,.panel,.listbox){padding-inline:9px}
+ #modal .mg-tabs button{gap:3px}
+ #modal .mg-tabs svg{display:block;width:13px}
+ #modal .mg .mg-option[data-role] small{white-space:normal}
+ #modal .mg-pool{flex-wrap:wrap}
+ #modal .mg-pool .mg-picks{max-width:100%;width:100%;justify-content:start}
+ #modal .ux-readings{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #modal .ep-tabs{gap:2px}
+ #modal .ep-row{gap:4px}
+ #modal #errPrefs .ep-link{padding-inline:5px}
+ #modal .demo-size{padding-inline:0}
+ #modal .demo-size button{padding-inline:3px}
+ #modal .ax-line{flex-wrap:wrap}
+ #modal .mg-feedback{position:static}
+}
+@media(pointer:coarse){
+ #modal :is(.gctl,.mg-chip,.mg-tabs button,.auth-tabs button,.ep-tabs button,.notice-options button,.wp-tabs button,
+ .mw-interval button,#wpChoices button,.ax-chips button,.section-head button.ico){min-height:42px}
+ #modal .section-head button.ico{width:42px}
+}
+@media(forced-colors:active){
+ #modal :is([aria-pressed=true],[aria-checked=true],input:checked,[aria-selected=true]),
+ .glass-select-menu [aria-selected=true]{outline:2px solid Highlight;outline-offset:-3px}
+}
+/* One appearance preference shared by the main window, widgets and toasts. */
+#modal .ui-theme{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:4px;background:var(--dg-track);box-shadow:inset 0 1px 2px #34527218,0 1px 1px #ffffff42;padding:4px;border-radius:15px}
+#modal .ui-theme button{min-width:0;min-height:33px;border-radius:12px;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--gray);border:1px solid transparent}
+#modal .ui-theme button[aria-pressed=true]{color:var(--blue);box-shadow:var(--dg-shadow);background:var(--dg-tab);border-color:var(--dg-edge)}
+.glyph{display:block;flex:none;pointer-events:none}
+#modal :is(button.gctl,.ep-tabs button,.mg-tabs button,.ui-theme button)>svg{pointer-events:none;flex:none}
+#modal .ui-theme button:hover:not([aria-pressed=true]){background:var(--dg-hover)}
+@media(pointer:coarse){#modal .ui-theme button{min-height:40px}}
+@media(max-width:360px){#modal .ui-theme button{gap:4px;font-size:11.5px}}
+#app #strip #views>.glyph{width:15px;height:15px}
+@media(max-width:540px){#app #strip #views>.glyph{display:none}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  #modal :is(.gctl,.mg-chip):enabled:hover:not(:active){transform:translateY(-1px)}
+}
+#modal #discardPrompt{gap:6px;padding:16px}
+#modal #discardNote{color:var(--gray);margin-bottom:10px}
+#modal #discardPrompt .ux-controls{gap:6px}

@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
-<title>Sub2Monitor · 全站监控</title>
+<script src="theme.js"></script><title>Sub2Monitor · 全站监控</title>
 <link rel="icon" href="icon.png"><link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="board.css"><link rel="stylesheet" href="layout.css">
 <script defer src="app.js"></script>
@@ -15,14 +15,14 @@
 <link rel="stylesheet" href="measure.css">
 <link rel="stylesheet" href="error-options.css">
 <link rel="stylesheet" href="interaction.css">
-<link rel="stylesheet" href="billing-picker.css"><link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="alerts-ux.css"><link rel="stylesheet" href="ux.css"></head>
+<link rel="stylesheet" href="billing-picker.css"><link rel="stylesheet" href="manage.css"><link rel="stylesheet" href="alerts-ux.css"><link rel="stylesheet" href="ux.css"><link rel="stylesheet" href="board-glass.css"><link rel="stylesheet" href="dialog-glass.css"></head>
 <body>
 <main id="app">
  <header class="glass">
   <div id="title"><h1>Sub2Monitor</h1><span id="online"></span><div class="grow"></div><div id="tools"></div></div>
   <div id="summary"></div>
  </header>
- <section id="strip"><button id="views" data-act="views" title="布局与筛选" aria-label="布局与筛选">站点监控</button><button id="manage"></button><span id="demo"></span><div class="grow"></div><div id="ranges" role="group" aria-label="趋势范围"></div><button id="period"></button></section>
+ <section id="strip"><button id="views" data-act="views" title="布局与筛选" aria-label="布局与筛选">站点监控</button><button class="gctl" id="manage"></button><span id="demo"></span><div class="grow"></div><div id="ranges" role="group" aria-label="趋势范围"></div><button id="period"></button></section>
  <section id="cards"></section>
  <div id="feedGrip" role="separator" aria-label="调整告警高度" tabindex="0" aria-valuemin="127" hidden></div>
  <section id="alerts" class="glass" hidden>
@@ -36,7 +36,7 @@
    <div id="events" tabindex="0" aria-label="最近一小时告警"></div>
   </div>
  </section>
- <footer class="glass"><span id="stamp">准备就绪</span><div class="grow"></div><button id="billStamp" aria-label="查看分站账单时间" hidden></button><button id="refresh"></button></footer>
+ <footer class="glass"><span id="stamp">准备就绪</span><div class="grow"></div><button class="gctl" id="billStamp" aria-label="查看分站账单时间" hidden></button><button class="gctl" id="refresh"></button></footer>
 </main>
 <dialog id="modal"></dialog><div id="snack" role="status"></div>
 </body></html>

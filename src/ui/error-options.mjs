@@ -1,3 +1,4 @@
+import {glassControls} from './controls.mjs'
 import {slotsFor,allowed,labels,normalize,hasAlarm,readCodes} from '../core/codes.mjs'
 export let choices=normalize()
 export let slots=slotsFor(choices.pair)
@@ -47,10 +48,11 @@ export function errorOptions({open,head,modal,host,dismiss,apply},initial='pair'
   $('#epHint').textContent=intro[tab]
   if(tab==='limits'){
    $('#epInner').innerHTML='<div class="ep-limits">'+ordered.map(c=>'<label><b>'+c+'</b><input data-limit="'+c+'" type="number" placeholder="关闭" aria-label="'+c+' 标红次数" inputmode="numeric" min="1" max="999999999" value="'+(draft.limits[c]||'')+'"></label>').join('')+'</div><button type="button" class="ep-link" data-clear>清空阈值</button>'
+   glassControls($('#epInner'))
    return
   }
   const opts=draft[tab]
-  $('#epInner').innerHTML='<div class="ep-grid">'+ordered.map(c=>'<button type="button" data-choice="'+c+'" aria-pressed="'+opts.includes(c)+'"><b>'+c+'</b><span>'+labels[c]+'</span><i aria-hidden="true">' + (opts.includes(c)?tab==='pair'?opts.indexOf(c)+1:'✓':'')+'</i></button>').join('')+'</div>'+
+  $('#epInner').innerHTML='<div class="ep-grid">'+ordered.map(c=>'<button type="button" data-choice="'+c+'" aria-pressed="'+opts.includes(c)+'"><b>'+c+'</b><span>'+labels[c]+'</span><i aria-hidden="true">' + (opts.includes(c)&&tab==='pair'?opts.indexOf(c)+1:'')+'</i></button>').join('')+'</div>'+
   '<div class="ep-row"><span aria-live="polite">已选 '+opts.length+' 项</span>'+
   (tab==='pair'?'<button class="ep-link" data-reverse type="button" '+(opts.length<2?'disabled':'')+'>倒序</button>':'')+
   '<button class="ep-link" data-all type="button" '+(opts.length===allowed.length?'disabled':'')+'>全选</button>'+
@@ -59,6 +61,7 @@ export function errorOptions({open,head,modal,host,dismiss,apply},initial='pair'
   (tab==='pair'?'<details class="more-info"><summary>统计范围</summary><p>卡片和挂件跟随趋势范围。429、529 取自运维概览，其他码约 30 秒更新。无权限或数据不全时显示 —。</p></details>':
    '')
 
+  glassControls($('#epInner'))
  }
  function keepLimits(){
   if(tab!=='limits')return true

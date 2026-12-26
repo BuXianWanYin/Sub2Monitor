@@ -16,19 +16,35 @@ body:not(.web) #app.prismatic.right-pane #cards.board-pools{
 #app.prismatic #cards::-webkit-scrollbar-track{background:transparent}
 #app.prismatic #events .copy.copied{background:#daf6ed;color:#007856}
 #app.prismatic #events .copy.copy-error{background:#ffe6ea;color:#ad243e}
-#app.prismatic #cards .pr-plot .hint{
+#app.prismatic #cards .pr-plot .hint,
+body:not(.web) #app #cards .plot .hint[popover]{
   white-space:nowrap;width:max-content;pointer-events:none;max-width:calc(100vw - 12px);
   font-variant-numeric:tabular-nums;inset:auto;top:0;margin:0;border:0;padding:4px 7px;
   color:#fff;background:#132740f5;line-height:1.4;
 }
-#app.prismatic #cards .pr-plot .hint:popover-open{
+#app.prismatic #cards .pr-plot .hint:popover-open,
+body:not(.web) #app #cards .plot .hint:popover-open{
   position:fixed;inset:auto;transform:none;overflow:visible;
   box-shadow:0 3px 8px #14243d22;
 }
-#app.prismatic #cards .pr-plot .hint:popover-open::after{
+#app.prismatic #cards .pr-plot .hint:popover-open::after,
+body:not(.web) #app #cards .plot .hint:popover-open::after{
   content:"";position:absolute;left:var(--pointer);bottom:-4px;
   border:4px solid transparent;border-top-color:#132740f5;border-bottom:0;transform:translateX(-50%);
 }
+#app #cards .plot .hint.trend-below:popover-open::after{bottom:auto;top:-4px;transform:translateX(-50%) rotate(180deg)}
+#app #cards .plot .hint.trend-compare{
+  border-radius:6px;padding:6px 9px;text-align:left;font-variant-numeric:tabular-nums;
+}
+.trend-compare .trend-time{display:block;opacity:.8;padding-bottom:3px}
+.trend-compare .trend-line{display:flex;align-items:center;gap:6px;line-height:1.55}
+.trend-compare .trend-line::before{
+  content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--trend-dot);
+  box-shadow:0 0 0 1px #ffffff42;
+}
+.trend-compare .trend-name{overflow:hidden;text-overflow:ellipsis;max-width:min(15em,50vw)}
+.trend-compare .trend-value{margin-left:auto;padding-left:7px}
+.trend-compare .trend-line+.trend-line{font-weight:400;color:#dce7f5}
 #app.prismatic #cards .pr-plot .bar{top:0;bottom:0}
 #app.prismatic #cards .pr-plot{overflow:visible}
 #app.prismatic .pr-plot:hover{z-index:3}
@@ -47,3 +63,14 @@ body:not(.web) #app.prismatic.right-pane #cards.board-pools{
  #app #billStamp{padding-inline:3px}
 }
 @media(max-width:355px){#refresh svg{display:none}}
+/* Contrast against the chart tooltip, not the editor's unrelated .trend-value. */
+body:not(.web) #app #cards .plot .hint.trend-compare{
+ padding:8px 11px;border-radius:11px;min-width:124px;
+ background:linear-gradient(145deg,#243d58fa,#11253df7);
+ box-shadow:inset 0 0 0 1px #ffffff38,0 6px 14px #11284230;
+ font-size:12px;line-height:1.4
+}
+#app #cards .trend-compare .trend-line{gap:7px;line-height:1.65}
+#app #cards .trend-compare .trend-value{color:inherit;font-variant-numeric:tabular-nums}
+#app #cards .trend-compare .trend-time{border-bottom:1px solid #ffffff29;margin-bottom:4px;font-size:11px;opacity:.9}
+#app #cards .trend-compare .trend-others{display:block;font-size:11px;opacity:.85;margin-top:3px}

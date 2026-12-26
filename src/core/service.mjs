@@ -403,9 +403,14 @@ export function createService({ load, save, request, authRequest, sessions }) {
   // Serialize only profile I/O. A cancelled POST cannot resurrect a draft.
   async function prepare(op, args) {
     if (op === 'cancelLogin') return { reply: auth.cancel() }
-    if (!sites) {
+    // A missing profile may be transient. Recheck an empty cache on list
+    // and before the first save, in the same serialized queue as writes.
+    if (!sites || (!sites.length && (op === 'list' || op === 'save'))) {
+      const wasEmpty = Array.isArray(sites)
       try { sites = decode(await load()) }
       catch { reject('无法读取安全存储。请解锁设备并检查配置。') }
+      if (wasEmpty && sites.length && op === 'save')
+        reject('原有站点已恢复，请先重新读取站点。')
     }
     if (op === 'list') return list()
     if (!object(args)) reject('请求参数无效。')

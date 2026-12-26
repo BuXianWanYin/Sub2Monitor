@@ -36,11 +36,7 @@ button.glass-select[aria-expanded=true]:focus-visible {outline:none}
 .glass-select-menu [role=option][aria-selected=true] {
   color:var(--blue,#2164ed);font-weight:650
 }
-.glass-select-menu [aria-selected=true]::after {
-  content:""; width:9px; height:5px; flex:none; margin-right:2px;
-  border-bottom:2px solid currentColor; border-left:2px solid currentColor;
-  transform:translateY(-1px) rotate(-45deg)
-}
+.glass-select-menu [aria-selected=true]::after{content:"";width:6px;height:6px;background:currentColor;border-radius:50%;margin-right:3px}
 .glass-select-menu .highlighted {background:#dee9ffab}
 @media (hover:hover) {
   .glass-select-menu [role=option]:hover {background:#e8efffde}

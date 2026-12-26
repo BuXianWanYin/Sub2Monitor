@@ -99,7 +99,7 @@ export async function showBillingPicker({site, call, open, head, btn, esc, modal
       if (!g.name.toLowerCase().includes(query)) return ''
       return '<button type="button" role="option" tabindex="-1" data-index="' + i +
         '" aria-selected="' + (chosen === g) + '"><span class="bp-check" aria-hidden="true">' +
-        (chosen === g ? '✓' : '') + '</span><span class="bp-label">' + esc(name(g)) +
+        '</span><span class="bp-label">' + esc(name(g)) +
         '</span><span class="bp-rate">' + esc(rate(g)) + '</span></button>'
     }).join('') || '<p>没有匹配分组</p>'
     list.scrollTop = 0

@@ -19,3 +19,9 @@ test('sum raw RPM before compact display, excluding disconnected stations',()=>{
  assert.equal(formatRPM(total),'2.81K')
  assert.equal(exactRPM(total),'2,808')
 })
+
+test('shared integer formatter preserves signed zero, half boundaries, grouping and missing values',()=>{
+ for(const n of [-0,0,-0.5,0.5,999.49,999.5,1001.49,Number.MAX_SAFE_INTEGER,NaN,Infinity,null,undefined]){
+  assert.equal(format(n),Number.isFinite(n)?n.toLocaleString('en-US',{maximumFractionDigits:0}):'—')
+ }
+})

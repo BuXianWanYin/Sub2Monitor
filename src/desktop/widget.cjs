@@ -27,6 +27,8 @@ function widgetData(mode, source) {
   const total = whole(x.total);
   const active = whole(x.online);
   const online = total !== null && active !== null && active <= total ? active : null;
+  const eligible = x.errorOnline === undefined ? online : whole(x.errorOnline);
+  const errorOnline = eligible !== null && eligible <= online ? eligible : 0;
   const codes=pairOf(x.codes), slots=slotsFor(codes);
   let today=finite(x.today)?x.today:null;
   const stamp=whole(x.cachedBillAt);
@@ -36,22 +38,23 @@ function widgetData(mode, source) {
   }
   const errors=slots.map(k=>whole(x['e'+k]));
   const coverage = errors.map((value,i)=>{
-    if(!online)return 0;
+    if(!errorOnline)return 0;
     // Older senders provide no coverage, only complete totals or null.
-    if(!Array.isArray(x.coverage))return value===null ? 0 : online;
+    if(!Array.isArray(x.coverage))return value===null ? 0 : errorOnline;
     const n=whole(x.coverage[i]);
-    return n!==null && n<=online ? n : 0;
+    return n!==null && n<=errorOnline ? n : 0;
   });
   return {
     name: mode === 'site' ? cleanName(x.name) : '全站监控',
     color: typeof x.color === 'string' && /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#2563eb',
     codes,limits:codes.map((_,i)=>limitOf(x.limits?.[i])),
-    total, online, coverage,
+    total, online, errorOnline, coverage,
+    ...(mode==='site'&&x.errorSource===false?{errorSource:false}:{}),
     users: whole(x.users), available: whole(x.available), need: whole(x.need),
     rpm: finite(x.rpm) ? x.rpm : null, tpm: finite(x.tpm) ? x.tpm : null,
     today,...(today!==null&&stamp?{cachedBillAt:stamp}:{}),
     e429:null,e529:null,
-    ...Object.fromEntries(slots.map((k,i)=>['e'+k,online&&coverage[i]===online?errors[i]:null])),
+    ...Object.fromEntries(slots.map((k,i)=>['e'+k,errorOnline&&coverage[i]===errorOnline?errors[i]:null])),
     minutes: [5,15,30,60].includes(x.minutes) ? x.minutes : 5,
     at: whole(x.at) && x.at <= 8640000000000000 ? x.at : null,
     points: Array.isArray(x.points) ? x.points.slice(-361).map(whole) : [],
@@ -410,10 +413,12 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
     for(const k of ['users','need','available','today','rpm','tpm'])dto[k]=sum(k);
     if(dto.today!=null)for(const t of online)if(t.cachedBillAt)
       dto.cachedBillAt=Math.min(dto.cachedBillAt??t.cachedBillAt,t.cachedBillAt);
+    const sources=online.filter(t=>t.errorSource!==false);
+    dto.errorOnline=sources.length;
     dto.coverage=slotsFor(dto.codes).map((slot,i)=>{
       const key='e'+slot;
-      const valid=online.filter(t=>t.minutes===dto.minutes&&t.codes[i]===dto.codes[i]&&t.coverage[i]===1&&t[key]!==null);
-      dto[key]=valid.length===online.length ? sum(key) : null;
+      const valid=sources.filter(t=>t.minutes===dto.minutes&&t.codes[i]===dto.codes[i]&&t.coverage[i]===1&&t[key]!==null);
+      dto[key]=valid.length&&valid.length===sources.length ? valid.reduce((n,t)=>n+t[key],0) : null;
       return valid.length;
     });
     if(online.length===1&&online[0].minutes===dto.minutes)dto.points=online[0].points;
@@ -531,6 +536,17 @@ function createWidget({ BrowserWindow, screen, ipcMain, dist, source, partition,
       return status().open&&status().detached.length===1;
     }finally{for(const e of ctx.entries.values())close(e)}
   }
-  return {invoke,toggle,dispose,check,status};
+  // Main process only. Keep group selection until refresh handles the last selected site.
+  function forgetPosition(id){
+    if(disposed||smoke||!validId(id))return;
+    const e=live.entries.get(id);
+    if(!e)return;
+    e.wanted=false;
+    release(e);
+    live.entries.delete(id);
+    persist();
+    if(ctx===live)notify();
+  }
+  return {invoke,toggle,dispose,check,status,forgetPosition};
 }
 module.exports={widgetData,layout,dimensions,bounds,createWidget};

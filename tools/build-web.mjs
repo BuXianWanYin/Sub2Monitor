@@ -20,8 +20,9 @@ const html=(await readFile('src/ui/index.html','utf8'))
  .replace('</head>','<meta name="theme-color" content="#eef0f7"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="全站监控"><link rel="apple-touch-icon" href="/icon.png"><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"></head>')
 if(!html.includes("manifest-src 'self'")||!html.includes('connect-src \'self\' https:'))throw Error('Web CSP mismatch')
 put('/','text/html; charset=utf-8',html)
+put('/theme.js','application/javascript; charset=utf-8',await readFile('src/ui/theme.js','utf8'))
 put('/app.js','application/javascript; charset=utf-8',app.outputFiles[0].text)
-for(const f of ['styles','board','layout','glass-select','widget-picker','stations','ocean','prism','surface','measure','error-options','interaction','billing-picker','manage','alerts-ux','ux'])put('/'+f+'.css','text/css; charset=utf-8', await readFile('src/ui/'+f+'.css','utf8'))
+for(const f of ['styles','board','layout','glass-select','widget-picker','stations','ocean','prism','surface','measure','error-options','interaction','billing-picker','manage','alerts-ux','ux','board-glass','dialog-glass'])put('/'+f+'.css','text/css; charset=utf-8', await readFile('src/ui/'+f+'.css','utf8'))
 const icon=await readFile('assets/icon.svg','utf8')
 const icons=[180,192,512].map(n=>{
  const src=n===180?'/icon.png':'/icon-'+n+'.png'

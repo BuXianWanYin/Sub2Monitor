@@ -49,6 +49,24 @@ test('Native widgets share the same bounded, credential-free DTO, including zero
   await send(project([],5,false,at));assert.deepEqual(writes[2],{})
  }
 })
+test('both native bridges preserve front-only totals and independent pool counters',async()=>{
+ for(const platform of ['ios','android']){
+  const {send,writes}=native(platform)
+  const front={...station(1),role:'front',includeTraffic:true}
+  const pool={...station(2),role:'pool',includeTraffic:false}
+  pool.frame.e429=77
+  await send(project([front,pool],5,true,at))
+  const p=writes[0]
+  assert.deepEqual([p.online,p.errorOnline,p.coverage,p.values],[2,1,[1,1],[1,0]])
+  assert.equal(p.sites[1].e429,77)
+  front.frame.authFailed=true
+  await send(project([front,pool],5,true,at))
+  const q=writes[1]
+  assert.deepEqual([q.online,q.errorOnline,q.coverage,q.values],[1,0,[0,0],[null,null]])
+  assert.equal(q.sites[0].e429,77)
+ }
+})
+
 test('Auth loss, pauses, old samples and sensitive site aliases fail closed',async()=>{
  const list=[station(1),station(2),station(3,{authFailed:true}),station(4,{at:at+6000})]
  list[0].site.name='ops@example.invalid'
